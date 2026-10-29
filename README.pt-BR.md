@@ -11,7 +11,9 @@ Add-on para o Blender com ferramentas que agilizam a modelagem e a exportação:
 - o modificador **Spherical Bend**, que curva uma malha plana numa abóbada,
   com pilares e decoração opcionais;
 - o modificador **Arabesque**, que transforma um esqueleto de arestas em
-  caules de arabesco em relevo.
+  caules de arabesco em relevo;
+- o modificador **Offset 2D**, que cria um contorno em volta de uma forma
+  plana (mesh, texto ou curva), como o offset de um programa de vetor.
 
 - [Instalação](#instalação)
 - [Uso](#uso)
@@ -82,6 +84,12 @@ Em cada junção, as extensões são soldadas ao anel do segmento principal (ou,
 sem ele, ao de uma das extensões), então a malha sai inteira. *Connect to
 Stem* desliga essa solda. Para arredondar, ponha um Subdivision Surface depois
 do modificador.
+
+O **Offset 2D** põe o contorno logo atrás da forma (no -Z local do objeto),
+então ele aparece como borda vista de cima. Com um Subdivision Surface depois
+do Offset 2D, use cantos *Sharp*: o contorno sai numa peça só e o Subdivision o
+arredonda inteiro. Em *Round*, ponha o Subdivision antes. Sem material
+escolhido, o contorno fica sem material.
 
 Os modificadores Geometry Nodes ficam salvos no `.blend`, então quem abre
 o arquivo sem o add-on vê o mesmo resultado.

@@ -14,7 +14,9 @@ Quando o usuário pedir para retomar ("retoma", "vamos continuar o projeto", "va
 - Rodar o add-on sem instalar: `blender -b --factory-startup <arquivo> --python <script>`, com `sys.path.insert(0, <repo>)` e `import fofuxo_modeling_tools`; scripts de teste ficam na pasta temporária, não no repositório.
 - Prints da interface: Blender sem `-b`, `bpy.app.timers` para mudar a aba e `bpy.ops.screen.screenshot`.
 - Arquivo real do usuário: `C:\UnityProjects\MyDragonShop\Docs\Loja\Loja.blend` (objetos Arabescos Geometry Nodes e Nova Abóbada Geometry Nodes). Só leitura: nunca salvar por cima.
-- O usuário mantém o Blender aberto: para parar um teste travado, matar só o processo do teste (pelo comando), nunca todos os `blender.exe`.
+- Logo 2D do usuário (Offset 2D, 2D Layers): `C:\UnityProjects\MyDragonShop\Docs\Steam\Logo\Logo em 3D.blend`, planes e textos vistos de cima. Só leitura.
+- Caminho passado ao Blender (render, screenshot) em `C:/...`: o `/c/...` do Git Bash vira `C:\c\...`. Render de teste: Eevee, câmera ortográfica de cima, view transform Standard.
+- O usuário mantém mantém o Blender aberto: para parar um teste travado, matar só o processo do teste (pelo comando), nunca todos os `blender.exe`.
 - Após `bpy.ops.wm.open_mainfile`, o objeto pode estar em Edit Mode: voltar para Object Mode antes de mexer.
 
 ## Código

@@ -1,6 +1,6 @@
 # Roadmap
 
-<!-- project-docs: só pendências; aprovado é apagado. Ordem = prioridade. Próximo ID: R-006 -->
+<!-- project-docs: só pendências; aprovado é apagado. Ordem = prioridade. Próximo ID: R-007 -->
 
 ## Em teste
 
@@ -19,9 +19,19 @@
 12. As setas ▲▼ ao lado da árvore movem o objeto ativo uma camada; na borda de uma pasta, passam para a vizinha.
 13. No Outliner, soltar um objeto em cima de outro: ele vai para o lugar do outro, sem virar filho.
 
+### R-001 Spherical Bend no add-on
+1. Num mesh plano, escolher Add Modifier > Fofuxo > Spherical Bend: o modificador aparece com Limit Radius em 700.
+2. No Loja.blend, no modificador do objeto Nova Abóbada Geometry Nodes, trocar o node group pelo Spherical Bend do add-on e pôr Dome Height em 1: a abóbada fica igual à original com Flatten 0.
+3. Pôr Dome Height em 0,5: só a parte curva achata; o topo fica no lugar e os pilares continuam indo até o piso.
+4. Pôr Dome Height em 1,5: a parte curva fica mais alta.
+
 ## Em andamento
 
 ## A fazer
+
+### R-006 [feature] Sombra 2D, como a Drop Shadow do Illustrator
+Esperado: uma sombra que é uma cópia do objeto deslocada para baixo e para a direita, ou para outra posição que eu escolher, imitando as sombras do Illustrator.
+Em aberto: além da posição, quer cor, opacidade e desfoque como no Illustrator? A sombra fica logo atrás do objeto ou atrás de tudo na pilha do 2D Layers?
 
 
 ### R-002 [ajuste] Atualizar README.md
