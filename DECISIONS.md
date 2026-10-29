@@ -1,6 +1,6 @@
 # Decisões
 
-<!-- project-docs: só o que vale agora. Próximo ID: D-012 · Próximo fato: F-009 -->
+<!-- project-docs: só o que vale agora. Próximo ID: D-013 · Próximo fato: F-011 -->
 
 ## Decisões
 
@@ -65,9 +65,27 @@ Não escolhido: afinamento automático das pontas e folhas por ângulo - removid
 Decisão: o contorno é a forma mais, em cada aresta de borda, uma faixa da largura do Offset e, em cada vértice de borda, um disco (Round) ou o canto em esquadria limitado a 4 × Offset (Sharp); as peças se sobrepõem, sem polígono limpo. Fica Behind Distance abaixo da forma (-Z local); Offset e Behind Distance em unidades do mundo. Só cresce, não encolhe.
 Por quê: vista de cima, a sobreposição é exatamente a forma crescida, sem tratar cantos côncavos nem autointerseção; o uso é o contorno da logo.
 Origem: sugestão da IA aceita (pedido do usuário: Offset 2D)
+Em Sharp, a faixa é soldada à forma (Merge by Distance) e tem as faces viradas para o mesmo lado dela, para um Subdivision depois do modificador alisar o contorno inteiro; em Round as peças soltas encolhem cada uma, então o Subdivision vai antes.
 Não escolhido: Boolean para um polígono limpo - mais pesado e sem ganho visual.
 
+### D-012 2D Layers: a árvore de collections é a pilha
+Decisão: uma collection com 2D Layers é a raiz; as filhas são pastas; dentro de cada collection, seus objetos vêm antes (na frente) das pastas. Cada collection guarda a ordem dos seus objetos (`object_order`); a camada vai no Delta Location Z, a Step (2 mm) da vizinha. Objeto novo entra na frente ou atrás da pasta (New Objects, salvo na raiz, padrão In Front); cópia (P, Shift+D) entra junto da origem, achada pela propriedade `fofuxo_layer_uid` (session_uid), que a cópia herda. Os objetos são religados na collection na ordem da pilha, para o Outliner (sem ordem alfabética) mostrá-la. Soltar um objeto em cima de outro no Outliner (que faz parent) vira mover para o lugar do outro; por isso não há parent dentro da pilha (Ctrl+P também vira mover). O painel 2D Layers mostra a pilha numa árvore com arrastar igual à das Bone Collections: é a interface de um node group oculto (`.2D Layers <raiz>`), painéis para pastas e sockets Object para objetos; um timer aplica na cena o que mudou nela e a reescreve. Como a árvore põe sockets antes de painéis, dentro de uma pasta os objetos ficam na frente das subpastas. Setas ▲▼ ao lado movem o objeto ativo uma camada. A marca é propriedade registrada porque custom property aparecia no painel N. Sem comandos de Arrange no menu.
+Por quê: o usuário quer reordenar arrastando no Outliner e não pensar no Z; o Outliner não reordena objetos (F-009) e add-on não muda o arrastar dele, só reage ao parent que o soltar faz.
+Origem: usuário (pastas, regra de nascimento, P junto da origem, sem comandos); Delta Z e uid: sugestão da IA aceita
+
 ## Fatos verificados
+
+### F-009 O Outliner não reordena objetos
+Fato: arrastar um objeto no Outliner não muda a posição dele entre os objetos da mesma collection; só collections podem ser reordenadas.
+Fonte: usuário, no Blender 5.2
+Verificado: 2026-10-29
+Afeta: D-012
+
+### F-010 Árvores com arrastar no Python
+Fato: Python não cria tree view; `template_bone_collection_tree`, `template_grease_pencil_layer_tree` e `template_shape_key_tree` leem o contexto, mas `template_node_tree_interface(interface)` aceita qualquer interface de node group, com arrastar, pastas aninhadas e renomear. Nela, dentro de um painel os sockets ficam sempre antes dos subpainéis, e mudar a interface não dispara depsgraph_update_post.
+Fonte: teste no Blender 5.2.3
+Verificado: 2026-10-29
+Afeta: D-012
 
 ### F-007 Extrude Mesh em modo Edges mistura o Offset dos vizinhos
 Fato: no modo Edges, o campo Offset não sai por vértice: o valor de cada vértice vem misturado com o dos vizinhos (o canto em esquadria saía pela metade). Funciona extrudar com Offset Scale 0, guardar o deslocamento num atributo de ponto e aplicar com Set Position nos vértices novos (índice ≥ número de pontos antes).
