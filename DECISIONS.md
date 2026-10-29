@@ -1,6 +1,6 @@
 # Decisões
 
-<!-- project-docs: só o que vale agora. Próximo ID: D-011 · Próximo fato: F-007 -->
+<!-- project-docs: só o que vale agora. Próximo ID: D-012 · Próximo fato: F-009 -->
 
 ## Decisões
 
@@ -61,7 +61,25 @@ Por quê: o usuário quer controlar a largura pintando pesos, como weight paint 
 Origem: usuário
 Não escolhido: afinamento automático das pontas e folhas por ângulo - removidos pelo usuário.
 
+### D-011 Offset 2D: contorno por peças sobrepostas
+Decisão: o contorno é a forma mais, em cada aresta de borda, uma faixa da largura do Offset e, em cada vértice de borda, um disco (Round) ou o canto em esquadria limitado a 4 × Offset (Sharp); as peças se sobrepõem, sem polígono limpo. Fica Behind Distance abaixo da forma (-Z local); Offset e Behind Distance em unidades do mundo. Só cresce, não encolhe.
+Por quê: vista de cima, a sobreposição é exatamente a forma crescida, sem tratar cantos côncavos nem autointerseção; o uso é o contorno da logo.
+Origem: sugestão da IA aceita (pedido do usuário: Offset 2D)
+Não escolhido: Boolean para um polígono limpo - mais pesado e sem ganho visual.
+
 ## Fatos verificados
+
+### F-007 Extrude Mesh em modo Edges mistura o Offset dos vizinhos
+Fato: no modo Edges, o campo Offset não sai por vértice: o valor de cada vértice vem misturado com o dos vizinhos (o canto em esquadria saía pela metade). Funciona extrudar com Offset Scale 0, guardar o deslocamento num atributo de ponto e aplicar com Set Position nos vértices novos (índice ≥ número de pontos antes).
+Fonte: teste no Blender 5.2.3
+Verificado: 2026-10-29
+Afeta: D-011
+
+### F-008 Set Material com material vazio
+Fato: Set Material sem material põe um slot vazio (None) nas faces, não mantém o material que elas tinham.
+Fonte: teste no Blender 5.2.3
+Verificado: 2026-10-29
+Afeta: D-011
 
 ### F-001 Inputs de modificador Geometry Nodes no Blender 5.2
 Fato: `modifier[identifier]` não funciona mais; usar `modifier.properties.inputs.<identifier>`, com `.value`, `.type` ('VALUE', 'ATTRIBUTE', 'LAYER') e `.attribute_name`. Input novo de um grupo reconstruído pode ficar com 0 em vez do padrão até ser definido.
