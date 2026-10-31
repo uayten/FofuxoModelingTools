@@ -1,6 +1,6 @@
 # Decisões
 
-<!-- project-docs: só o que vale agora. Próximo ID: D-013 · Próximo fato: F-011 -->
+<!-- project-docs: só o que vale agora. Próximo ID: D-014 · Próximo fato: F-013 -->
 
 ## Decisões
 
@@ -69,11 +69,28 @@ Em Sharp, a faixa é soldada à forma (Merge by Distance) e tem as faces viradas
 Não escolhido: Boolean para um polígono limpo - mais pesado e sem ganho visual.
 
 ### D-012 2D Layers: a árvore de collections é a pilha
-Decisão: uma collection com 2D Layers é a raiz; as filhas são pastas; dentro de cada collection, seus objetos vêm antes (na frente) das pastas. Cada collection guarda a ordem dos seus objetos (`object_order`); a camada vai no Delta Location Z, a Step (2 mm) da vizinha. Objeto novo entra na frente ou atrás da pasta (New Objects, salvo na raiz, padrão In Front); cópia (P, Shift+D) entra junto da origem, achada pela propriedade `fofuxo_layer_uid` (session_uid), que a cópia herda. Os objetos são religados na collection na ordem da pilha, para o Outliner (sem ordem alfabética) mostrá-la. Soltar um objeto em cima de outro no Outliner (que faz parent) vira mover para o lugar do outro; por isso não há parent dentro da pilha (Ctrl+P também vira mover). O painel 2D Layers mostra a pilha numa árvore com arrastar igual à das Bone Collections: é a interface de um node group oculto (`.2D Layers <raiz>`), painéis para pastas e sockets Object para objetos; um timer aplica na cena o que mudou nela e a reescreve. Como a árvore põe sockets antes de painéis, dentro de uma pasta os objetos ficam na frente das subpastas. Setas ▲▼ ao lado movem o objeto ativo uma camada. A marca é propriedade registrada porque custom property aparecia no painel N. Sem comandos de Arrange no menu.
+Decisão: uma collection com 2D Layers é a raiz; as filhas são pastas; dentro de cada collection, objetos e pastas se misturam em qualquer ordem. Cada collection guarda essa ordem (`object_order`, cada item é um objeto ou uma pasta); arrastar uma pasta no Outliner a põe no lugar da pasta que ela passou; a camada vai no Delta Location Z, a Step (2 mm) da vizinha. Objeto novo entra na frente ou atrás da pasta (New Objects, salvo na raiz, padrão In Front); cópia (P, Shift+D) entra junto da origem, achada pela propriedade `fofuxo_layer_uid` (session_uid), que a cópia herda. Os objetos são religados na collection na ordem da pilha, para o Outliner (sem ordem alfabética) mostrá-la. Soltar um objeto em cima de outro no Outliner (que faz parent) vira mover para o lugar do outro; por isso não há parent dentro da pilha (Ctrl+P também vira mover). O painel 2D Layers mostra a pilha numa árvore com arrastar igual à das Bone Collections: é a interface de um node group oculto (`.2D Layers <raiz>`), só com painéis, inclusive para objetos, porque socket não pode vir depois de painel (F-010); a pasta se distingue por um ícone no nome, e todo objeto mostra a seta de painel. Soltar algo na linha de um objeto vira mover para junto dele. Um timer aplica na cena o que mudou na árvore e a reescreve. Setas ▲▼ ao lado movem a pasta clicada na árvore ou, sem ela, o objeto ativo. A marca é propriedade registrada porque custom property aparecia no painel N. Sem comandos de Arrange no menu.
 Por quê: o usuário quer reordenar arrastando no Outliner e não pensar no Z; o Outliner não reordena objetos (F-009) e add-on não muda o arrastar dele, só reage ao parent que o soltar faz.
 Origem: usuário (pastas, regra de nascimento, P junto da origem, sem comandos); Delta Z e uid: sugestão da IA aceita
 
+### D-013 Shadow 2D: cópia achatada, material Dithered
+Decisão: a sombra é uma cópia da forma num plano só, Behind Distance abaixo do ponto mais baixo do objeto, deslocada por Offset (X, Y) no plano do mundo; Offset, Blur Size e Behind Distance em unidades do mundo. Cor e Opacity vão no atributo `fofuxo_shadow_color` e o desfoque em `fofuxo_shadow_fade` (1 dentro, 0 na borda de fora); o material Shadow 2D, criado pelo add-on, lê os dois, com smoothstep no fade, Emission misturado com Transparent, Render Method Dithered. Blur Size é uma faixa em esquadria só para fora: a sombra cresce Blur Size. Padrões do Illustrator: preto, 75%; Blur Size 0.
+Por quê: o usuário quer cor, opacidade e desfoque, e a sombra logo atrás do objeto; no mundo, as sombras de uma composição apontam todas para o mesmo lado. Achatada e Dithered, as peças sobrepostas do Offset 2D fazem uma sombra uniforme (F-011).
+Origem: usuário (cor, opacidade, desfoque, logo atrás); plano único, mundo e material: sugestão da IA
+Não escolhido: Blended - liso com poucas amostras, mas escurece as sobreposições; Boolean para unir as peças - pesado. Limite: Dithered pede ~256 amostras no Eevee; no Cycles, desfoque sobre peças sobrepostas sai manchado.
+
 ## Fatos verificados
+
+### F-011 Transparência sobreposta no Eevee e no Cycles
+Fato: faces transparentes sobrepostas no mesmo plano e no mesmo objeto aparecem uma vez só: no Eevee Dithered (o limiar do pontilhado vem da posição, igual nas duas) e no Cycles (o raio pega uma das faces); com Z diferente, a opacidade acumula nos dois. No Eevee Blended, acumula mesmo no mesmo plano; com Transparency Overlap desligado, deixa de acumular com 0,1 mm de distância, mas não com 0,01 mm. O Dithered tem grão visível com 16 e 64 amostras e fica limpo perto de 256.
+Fonte: teste no Blender 5.2.3 (render de dois quadrados a 50% e do Logo em 3D.blend)
+Verificado: 2026-10-29
+Afeta: D-013
+
+### F-012 Tradução embutida do Blender ganha da do add-on
+Fato: um texto que o Blender já traduz usa a tradução dele, mesmo com o add-on registrando outra ("Blur" vira "Desfocar (via filtro)"); para ter a própria tradução, usar um texto que o Blender não traduz ("Blur Size").
+Fonte: teste no Blender 5.2.3 com `bpy.app.translations.pgettext_iface`
+Verificado: 2026-10-29
 
 ### F-009 O Outliner não reordena objetos
 Fato: arrastar um objeto no Outliner não muda a posição dele entre os objetos da mesma collection; só collections podem ser reordenadas.
@@ -82,7 +99,7 @@ Verificado: 2026-10-29
 Afeta: D-012
 
 ### F-010 Árvores com arrastar no Python
-Fato: Python não cria tree view; `template_bone_collection_tree`, `template_grease_pencil_layer_tree` e `template_shape_key_tree` leem o contexto, mas `template_node_tree_interface(interface)` aceita qualquer interface de node group, com arrastar, pastas aninhadas e renomear. Nela, dentro de um painel os sockets ficam sempre antes dos subpainéis, e mudar a interface não dispara depsgraph_update_post.
+Fato: Python não cria tree view; `template_bone_collection_tree`, `template_grease_pencil_layer_tree` e `template_shape_key_tree` leem o contexto, mas `template_node_tree_interface(interface)` aceita qualquer interface de node group, com arrastar, pastas aninhadas e renomear. Nela, dentro de um painel os sockets ficam sempre antes dos subpainéis (`move_to_parent` ignora a posição pedida; painéis entre si ficam em qualquer ordem), e mudar a interface não dispara depsgraph_update_post.
 Fonte: teste no Blender 5.2.3
 Verificado: 2026-10-29
 Afeta: D-012

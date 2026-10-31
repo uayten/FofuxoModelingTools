@@ -29,7 +29,7 @@ GROUP_NAME = "Offset 2D"
 # Custom property that marks the node group as created by this tool. Its
 # value is the version of the node setup (see arabesque.py).
 GROUP_KEY = "fofuxo_offset_2d"
-GROUP_VERSION = 2
+GROUP_VERSION = 3
 # Attributes that only live inside the node group.
 OUTWARD_ATTRIBUTE = "fofuxo_outward"
 MEAN_ATTRIBUTE = "fofuxo_outward_mean"
@@ -140,6 +140,95 @@ def extrude(b, location, mesh, offset):
                      ).outputs["Geometry"]
 
 
+def fill_shape(b, location, geometry):
+    """The mesh of geometry. Text arrives filled; a curve object arrives as
+    curves: fill it."""
+    x, y = location
+    components = b.node('GeometryNodeSeparateComponents', (x, y))
+    b.connect(components, {"Geometry": geometry})
+    filled = b.node('GeometryNodeFillCurve', (x + 200, y - 150))
+    b.connect(filled, {"Curve": components.outputs["Curve"]})
+    shape = b.node('GeometryNodeJoinGeometry', (x + 400, y))
+    b.link(components.outputs["Mesh"], shape.inputs["Geometry"])
+    b.link(filled.outputs["Mesh"], shape.inputs["Geometry"])
+    return shape.outputs["Geometry"]
+
+
+def object_scales(b, location):
+    """(Object Info of the object, world size of its local XY units, world
+    size of its local Z unit), to turn world distances into local ones (see
+    arabesque.py for why not Separate Transform)."""
+    x, y = location
+    self_object = b.node('GeometryNodeSelfObject', (x, y))
+    object_info = b.node('GeometryNodeObjectInfo', (x + 200, y), transform_space='ORIGINAL')
+    b.connect(object_info, {"Object": self_object.outputs[0], "As Instance": False})
+    axis_sizes = []
+    for row, axis in enumerate(((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))):
+        world_axis = b.node('FunctionNodeTransformDirection', (x + 400, y - 150 * row))
+        b.connect(world_axis, {"Direction": axis, "Transform": object_info.outputs["Transform"]})
+        axis_sizes.append(b.vector_math('LENGTH', (x + 600, y - 150 * row), world_axis.outputs["Direction"]))
+    plane_scale = b.math('MULTIPLY', (x + 800, y), b.math('ADD', (x + 700, y), axis_sizes[0], axis_sizes[1]), 0.5)
+    plane_scale = b.math('MAXIMUM', (x + 900, y), plane_scale, 0.000001)
+    up_scale = b.math('MAXIMUM', (x + 900, y - 150), axis_sizes[2], 0.000001)
+    return object_info, plane_scale, up_scale
+
+
+def outward_border(b, location, shape):
+    """(The border edges of shape, the field of each edge's outward
+    direction in the XY plane, read on those edges)."""
+    x, y = location
+    # A face's corner runs along its edge to the next corner, in the face's
+    # winding; crossing that direction with the face normal points away from
+    # the face.
+    corner = b.node('GeometryNodeCornersOfEdge', (x, y)).outputs["Corner Index"]
+    next_corner = b.node('GeometryNodeOffsetCornerInFace', (x + 200, y - 100))
+    b.connect(next_corner, {"Corner Index": corner, "Offset": 1})
+    start_vertex = b.node('GeometryNodeVertexOfCorner', (x + 400, y + 50))
+    b.connect(start_vertex, {"Corner Index": corner})
+    end_vertex = b.node('GeometryNodeVertexOfCorner', (x + 400, y - 100))
+    b.connect(end_vertex, {"Corner Index": next_corner.outputs["Corner Index"]})
+    face = b.node('GeometryNodeFaceOfCorner', (x + 400, y - 250))
+    b.connect(face, {"Corner Index": corner})
+    position = b.node('GeometryNodeInputPosition', (x + 400, y + 200)).outputs["Position"]
+    start = b.node('GeometryNodeFieldAtIndex', (x + 600, y + 50), domain='POINT', data_type='FLOAT_VECTOR')
+    b.connect(start, {"Index": start_vertex.outputs["Vertex Index"], "Value": position})
+    end = b.node('GeometryNodeFieldAtIndex', (x + 600, y - 100), domain='POINT', data_type='FLOAT_VECTOR')
+    b.connect(end, {"Index": end_vertex.outputs["Vertex Index"], "Value": position})
+    normal = b.node('GeometryNodeInputNormal', (x + 400, y - 400)).outputs["Normal"]
+    face_normal = b.node('GeometryNodeFieldAtIndex', (x + 600, y - 250), domain='FACE', data_type='FLOAT_VECTOR')
+    b.connect(face_normal, {"Index": face.outputs["Face Index"], "Value": normal})
+    direction = b.vector_math('SUBTRACT', (x + 800, y), end.outputs["Value"], start.outputs["Value"])
+    outward = b.vector_math('CROSS_PRODUCT', (x + 950, y), direction, face_normal.outputs["Value"])
+    outward = b.vector_math('MULTIPLY', (x + 1100, y), outward, (1.0, 1.0, 0.0))
+    outward = b.vector_math('NORMALIZE', (x + 1250, y), outward)
+    marked = b.store((x + 1400, y + 400), shape, OUTWARD_ATTRIBUTE, outward, 'FLOAT_VECTOR', domain='EDGE')
+
+    # Only the border edges are kept: edges with one face.
+    face_count = b.node('GeometryNodeInputMeshEdgeNeighbors', (x + 1400, y + 150)).outputs["Face Count"]
+    inner = b.compare('INT', 'NOT_EQUAL', (x + 1550, y + 150), face_count, 1)
+    border = delete(b, (x + 1600, y + 400), 'EDGE', 'EDGE_FACE', marked, inner)
+    border = delete(b, (x + 1800, y + 400), 'FACE', 'ONLY_FACE', border, True)
+    # Vertices of the deleted inner edges stay behind, loose.
+    vertex_edges = b.node('GeometryNodeInputMeshVertexNeighbors', (x + 1800, y + 150)).outputs["Vertex Count"]
+    loose = b.compare('INT', 'EQUAL', (x + 1950, y + 150), vertex_edges, 0)
+    border = delete(b, (x + 2000, y + 400), 'POINT', 'ALL', border, loose)
+    return border, b.attribute((x + 2000, y), OUTWARD_ATTRIBUTE, 'FLOAT_VECTOR')
+
+
+def miter_strip(b, location, border, outward_field, offset):
+    """A strip Offset wide out of the border edges, with the edges still
+    joined. A vertex reads the mean of its two edges' directions,
+    m = (n1 + n2) / 2; the miter point is m * Offset / |m|^2, at Offset from
+    both edges, capped at MITER_LIMIT."""
+    x, y = location
+    joined = b.store((x, y), border, MEAN_ATTRIBUTE, outward_field, 'FLOAT_VECTOR', domain='POINT')
+    mean = b.attribute((x, y - 250), MEAN_ATTRIBUTE, 'FLOAT_VECTOR')
+    mean_length_sq = b.vector_math('DOT_PRODUCT', (x + 150, y - 150), mean, mean)
+    mean_length_sq = b.math('MAXIMUM', (x + 250, y - 150), mean_length_sq, 1.0 / MITER_LIMIT ** 2)
+    miter_scale = b.math('DIVIDE', (x + 350, y - 150), offset, mean_length_sq)
+    return extrude(b, (x + 500, y), joined, scale(b, (x + 350, y - 300), mean, miter_scale))
+
+
 def build_group(group):
     group.nodes.clear()
     group.interface.clear()
@@ -152,73 +241,18 @@ def build_group(group):
     group_output = b.node('NodeGroupOutput', (1900, 0))
     gi = group_input.outputs
 
-    # Text arrives filled; a curve object arrives as curves: fill it.
-    components = b.node('GeometryNodeSeparateComponents', (-2200, 0))
-    b.connect(components, {"Geometry": gi["Geometry"]})
-    filled = b.node('GeometryNodeFillCurve', (-2000, -150))
-    b.connect(filled, {"Curve": components.outputs["Curve"]})
-    shape = b.node('GeometryNodeJoinGeometry', (-1800, 0))
-    b.link(components.outputs["Mesh"], shape.inputs["Geometry"])
-    b.link(filled.outputs["Mesh"], shape.inputs["Geometry"])
-    shape = shape.outputs["Geometry"]
-
-    # Offset and Behind Distance are in world units: divide them by the
-    # world length of the local axes (see arabesque.py for why not Separate
-    # Transform).
-    self_object = b.node('GeometryNodeSelfObject', (-2200, -900))
-    object_info = b.node('GeometryNodeObjectInfo', (-2000, -900), transform_space='ORIGINAL')
-    b.connect(object_info, {"Object": self_object.outputs[0], "As Instance": False})
-    axis_sizes = []
-    for row, axis in enumerate(((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))):
-        world_axis = b.node('FunctionNodeTransformDirection', (-1800, -900 - 150 * row))
-        b.connect(world_axis, {"Direction": axis, "Transform": object_info.outputs["Transform"]})
-        axis_sizes.append(b.vector_math('LENGTH', (-1600, -900 - 150 * row), world_axis.outputs["Direction"]))
-    plane_scale = b.math('MULTIPLY', (-1400, -900), b.math('ADD', (-1500, -900), axis_sizes[0], axis_sizes[1]), 0.5)
-    plane_scale = b.math('MAXIMUM', (-1300, -900), plane_scale, 0.000001)
-    up_scale = b.math('MAXIMUM', (-1300, -1050), axis_sizes[2], 0.000001)
+    shape = fill_shape(b, (-2200, 0), gi["Geometry"])
+    # Offset and Behind Distance are in world units.
+    _object_info, plane_scale, up_scale = object_scales(b, (-2200, -900))
     offset = b.math('DIVIDE', (-1200, -900), gi["Offset"], plane_scale, label="Offset in local units")
     behind = b.math('DIVIDE', (-1200, -1050), gi["Behind Distance"], up_scale, label="Behind in local units")
 
-    # Outward direction of each edge, in the XY plane. A face's corner runs
-    # along its edge to the next corner, in the face's winding; crossing that
-    # direction with the face normal points away from the face.
-    corner = b.node('GeometryNodeCornersOfEdge', (-2000, -400)).outputs["Corner Index"]
-    next_corner = b.node('GeometryNodeOffsetCornerInFace', (-1800, -500))
-    b.connect(next_corner, {"Corner Index": corner, "Offset": 1})
-    start_vertex = b.node('GeometryNodeVertexOfCorner', (-1600, -350))
-    b.connect(start_vertex, {"Corner Index": corner})
-    end_vertex = b.node('GeometryNodeVertexOfCorner', (-1600, -500))
-    b.connect(end_vertex, {"Corner Index": next_corner.outputs["Corner Index"]})
-    face = b.node('GeometryNodeFaceOfCorner', (-1600, -650))
-    b.connect(face, {"Corner Index": corner})
-    position = b.node('GeometryNodeInputPosition', (-1600, -200)).outputs["Position"]
-    start = b.node('GeometryNodeFieldAtIndex', (-1400, -350), domain='POINT', data_type='FLOAT_VECTOR')
-    b.connect(start, {"Index": start_vertex.outputs["Vertex Index"], "Value": position})
-    end = b.node('GeometryNodeFieldAtIndex', (-1400, -500), domain='POINT', data_type='FLOAT_VECTOR')
-    b.connect(end, {"Index": end_vertex.outputs["Vertex Index"], "Value": position})
-    normal = b.node('GeometryNodeInputNormal', (-1600, -800)).outputs["Normal"]
-    face_normal = b.node('GeometryNodeFieldAtIndex', (-1400, -650), domain='FACE', data_type='FLOAT_VECTOR')
-    b.connect(face_normal, {"Index": face.outputs["Face Index"], "Value": normal})
-    direction = b.vector_math('SUBTRACT', (-1200, -400), end.outputs["Value"], start.outputs["Value"])
-    outward = b.vector_math('CROSS_PRODUCT', (-1050, -400), direction, face_normal.outputs["Value"])
-    outward = b.vector_math('MULTIPLY', (-900, -400), outward, (1.0, 1.0, 0.0))
-    outward = b.vector_math('NORMALIZE', (-750, -400), outward)
-    marked = b.store((-600, 0), shape, OUTWARD_ATTRIBUTE, outward, 'FLOAT_VECTOR', domain='EDGE')
     # Which way the shape faces at each vertex, for the Sharp strip to match.
-    facing = b.node('ShaderNodeSeparateXYZ', (-750, 150))
+    normal = b.node('GeometryNodeInputNormal', (-1000, 300)).outputs["Normal"]
+    facing = b.node('ShaderNodeSeparateXYZ', (-800, 300))
     b.connect(facing, {"Vector": normal})
-    marked = b.store((-560, 0), marked, FACING_ATTRIBUTE, facing.outputs["Z"], 'FLOAT')
-
-    # Only the border edges are kept: edges with one face.
-    face_count = b.node('GeometryNodeInputMeshEdgeNeighbors', (-600, -250)).outputs["Face Count"]
-    inner = b.compare('INT', 'NOT_EQUAL', (-450, -250), face_count, 1)
-    border = delete(b, (-400, 0), 'EDGE', 'EDGE_FACE', marked, inner)
-    border = delete(b, (-200, 0), 'FACE', 'ONLY_FACE', border, True)
-    # Vertices of the deleted inner edges stay behind, loose.
-    vertex_edges = b.node('GeometryNodeInputMeshVertexNeighbors', (-200, -250)).outputs["Vertex Count"]
-    loose = b.compare('INT', 'EQUAL', (-50, -250), vertex_edges, 0)
-    border = delete(b, (0, 0), 'POINT', 'ALL', border, loose)
-    outward_field = b.attribute((0, -400), OUTWARD_ATTRIBUTE, 'FLOAT_VECTOR')
+    marked = b.store((-600, 150), shape, FACING_ATTRIBUTE, facing.outputs["Z"], 'FLOAT')
+    border, outward_field = outward_border(b, (-2000, -400), marked)
 
     # Round: a strip per edge (edges split apart, so each vertex moves along
     # its own edge's direction) and a disc on every border vertex.
@@ -236,15 +270,8 @@ def build_group(group):
     b.link(strips, round_outline.inputs["Geometry"])
     b.link(discs.outputs["Geometry"], round_outline.inputs["Geometry"])
 
-    # Sharp: one strip with the edges still joined. A vertex reads the mean
-    # of its two edges' directions, m = (n1 + n2) / 2; the miter point is
-    # m * Offset / |m|^2, at Offset from both edges, capped at MITER_LIMIT.
-    joined = b.store((200, -150), border, MEAN_ATTRIBUTE, outward_field, 'FLOAT_VECTOR', domain='POINT')
-    mean = b.attribute((200, -400), MEAN_ATTRIBUTE, 'FLOAT_VECTOR')
-    mean_length_sq = b.vector_math('DOT_PRODUCT', (350, -300), mean, mean)
-    mean_length_sq = b.math('MAXIMUM', (450, -300), mean_length_sq, 1.0 / MITER_LIMIT ** 2)
-    miter_scale = b.math('DIVIDE', (550, -300), offset, mean_length_sq)
-    miter = extrude(b, (700, -150), joined, scale(b, (550, -450), mean, miter_scale))
+    # Sharp: one strip with the edges still joined, ending at the miters.
+    miter = miter_strip(b, (200, -150), border, outward_field, offset)
     # Welded to the shape, the strip makes the outline one mesh, which a
     # Subdivision Surface after the modifier smooths as a whole (the loose
     # pieces of Round each shrink on their own).
@@ -261,6 +288,10 @@ def build_group(group):
     b.link(flipped.outputs["Mesh"], sharp_outline.inputs["Geometry"])
     welded = b.node('GeometryNodeMergeByDistance', (1100, -150))
     b.connect(welded, {"Geometry": sharp_outline.outputs["Geometry"], "Distance": 0.00001})
+    # Removed here, the only branch that has it: removing a missing
+    # attribute shows a warning on the modifier.
+    welded = b.connect(b.node('GeometryNodeRemoveAttribute', (1200, -300)),
+                       {"Geometry": welded.outputs["Geometry"], "Name": MEAN_ATTRIBUTE})
 
     # The outline is the shape plus the border pieces, moved behind it.
     corners = b.node('GeometryNodeMenuSwitch', (1100, 100), data_type='GEOMETRY')
@@ -280,7 +311,7 @@ def build_group(group):
     b.link(moved.outputs["Geometry"], result.inputs["Geometry"])
     b.link(keep.outputs["Output"], result.inputs["Geometry"])
     cleaned = result.outputs["Geometry"]
-    for row, name in enumerate((OUTWARD_ATTRIBUTE, MEAN_ATTRIBUTE, OFFSET_ATTRIBUTE, FACING_ATTRIBUTE)):
+    for row, name in enumerate((OUTWARD_ATTRIBUTE, OFFSET_ATTRIBUTE, FACING_ATTRIBUTE)):
         remove = b.node('GeometryNodeRemoveAttribute', (1700, -200 - 150 * row))
         cleaned = b.connect(remove, {"Geometry": cleaned, "Name": name}).outputs["Geometry"]
     b.link(cleaned, group_output.inputs["Geometry"])

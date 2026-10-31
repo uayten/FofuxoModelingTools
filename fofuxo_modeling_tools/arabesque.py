@@ -188,7 +188,12 @@ def save_modifier_inputs(group):
             if hasattr(modifier, "properties"):  # Blender 5.0+
                 socket = getattr(modifier.properties.inputs, identifier, None)
                 if socket is not None and hasattr(socket, "value"):
-                    values[name] = (socket.value, getattr(socket, "type", None), getattr(socket, "attribute_name", None))
+                    value = socket.value
+                    # Vectors and colors come as views into the modifier,
+                    # which the rebuild frees: keep a copy.
+                    if hasattr(value, "__len__") and not isinstance(value, str):
+                        value = tuple(value)
+                    values[name] = (value, getattr(socket, "type", None), getattr(socket, "attribute_name", None))
             elif identifier in modifier.keys():
                 use_attribute = modifier.get(identifier + "_use_attribute")
                 values[name] = (modifier[identifier],

@@ -3,20 +3,23 @@
 """2D Layers: a collection tree used as a stack of flat layers, front to back.
 
 A collection with 2D Layers on is the root of the stack, its child collections
-are folders. Inside each collection its own objects come first (in front),
-then its folders. Each collection keeps the order of its objects itself, in
-`object_order`, and relinks its objects in that order, which the Outliner
-shows when it does not sort alphabetically (the Outliner cannot reorder
-objects, and lists folders before objects).
+are folders. Inside each collection, objects and folders mix in any order. Each
+collection keeps that order itself, in `object_order`, and relinks its objects
+and its folders in that order, which the Outliner shows when it does not sort
+alphabetically (the Outliner cannot reorder objects, and lists folders before
+objects, so only the 2D Layers tree shows how the two mix). A folder dragged in
+the Outliner takes the place of the folder it passed.
 
 The 2D Layers panel shows the stack as a tree with drag and drop, the same
 kind as Bone Collections: Python cannot make one, so the tree is the interface
-of a hidden node group (the view), panels for folders, Object sockets for
-objects, each item's description holding the name of what it stands for. A
+of a hidden node group (the view). Every item is a panel, for objects too,
+because a socket cannot come after a panel; each item's description says what
+it stands for. Dropping an item on an object's row moves it next to that
+object, as in the Outliner. A
 timer compares the view with what this module last wrote: a difference is the
 user's (a drag, a rename) and is applied to the scene; then the view is
-rewritten from the scene. The arrows beside it move the active object one
-place, crossing into the next folder at its edge.
+rewritten from the scene. The arrows beside it move the folder clicked in the
+tree one place, or else the active object, crossing folder edges.
 
 Dropping an object on another one in the Outliner, which parents it, moves it
 to the other object's place instead: right in front of it when it came from
@@ -76,28 +79,53 @@ def folders(root):
     return seen
 
 
+def stored_entries(collection):
+    """What the collection last stored, objects and folders, front to back."""
+    items = collection.fofuxo_layers_2d.object_order
+    return [thing for thing in (item.object or item.folder for item in items) if thing is not None]
+
+
 def stored_order(collection):
-    return [item.object for item in collection.fofuxo_layers_2d.object_order]
+    return [thing for thing in stored_entries(collection) if isinstance(thing, bpy.types.Object)]
 
 
-def store_order(collection, objects):
-    if stored_order(collection) == objects:
+def store_entries(collection, entries):
+    if stored_entries(collection) == entries:
         return
     order = collection.fofuxo_layers_2d.object_order
     order.clear()
-    for obj in objects:
-        order.add().object = obj
+    for thing in entries:
+        item = order.add()
+        if isinstance(thing, bpy.types.Object):
+            item.object = thing
+        else:
+            item.folder = thing
+
+
+def entries(collection):
+    """The stored order with the folders the collection has now. A folder slot
+    takes the next child, so a folder dragged in the Outliner takes the place
+    of the one it passed; a folder not stored yet goes behind everything, which
+    is also where the folders of files from older versions were."""
+    children = list(collection.children)
+    result = []
+    for thing in stored_entries(collection):
+        if isinstance(thing, bpy.types.Object):
+            result.append(thing)
+        elif children:
+            result.append(children.pop(0))
+    return result + children
 
 
 def stack(collection, seen=None):
     """Objects of the tree from front to back, each once."""
     seen = set() if seen is None else seen
-    for obj in stored_order(collection):
-        if obj not in seen:
-            seen.add(obj)
-            yield obj
-    for child in collection.children:
-        yield from stack(child, seen)
+    for thing in entries(collection):
+        if not isinstance(thing, bpy.types.Object):
+            yield from stack(thing, seen)
+        elif thing not in seen:
+            seen.add(thing)
+            yield thing
 
 
 def source_of(obj, by_uid):
@@ -112,7 +140,8 @@ def arrange_folder(collection, settings, by_uid):
     """Keep the collection's stored order in step with its objects: drop the
     ones that left, place the ones that arrived. Returns the arrivals."""
     members = set(collection.objects)
-    order = [obj for obj in stored_order(collection) if obj in members]
+    order = [thing for thing in entries(collection)
+             if not isinstance(thing, bpy.types.Object) or thing in members]
     in_front = settings.new_objects == 'FRONT'
     arrivals = [obj for obj in collection.objects if obj not in order]
     for obj in arrivals:
@@ -124,7 +153,7 @@ def arrange_folder(collection, settings, by_uid):
             order.insert(0, obj)
         else:
             order.append(obj)
-    store_order(collection, order)
+    store_entries(collection, order)
     return arrivals
 
 
@@ -170,12 +199,12 @@ def take_drops(root, tree, members):
         for collection in tree:
             if collection != folder and obj in collection.objects.values():
                 collection.objects.unlink(obj)
-            store_order(collection, [o for o in stored_order(collection) if o != obj])
-        order = stored_order(folder)
+            store_entries(collection, [e for e in entries(collection) if e != obj])
+        order = entries(folder)
         index = order.index(target)
         from_behind = old_stack.index(obj) > old_stack.index(target)
         order.insert(index if from_behind else index + 1, obj)
-        store_order(folder, order)
+        store_entries(folder, order)
 
 
 def base_states(objects):
@@ -263,7 +292,7 @@ def start(root):
     try:
         for collection in folders(root):
             objects = sorted(collection.objects, key=lambda obj: obj.matrix_world.translation.z, reverse=True)
-            store_order(collection, objects)
+            store_entries(collection, objects + list(collection.children))
             if collection != root:
                 collection.fofuxo_layers_2d.enabled = False
         for obj in stack(root):
@@ -307,7 +336,9 @@ def refresh_marks(*_args):
 
 
 class FOFUXO_PG_layer_object(bpy.types.PropertyGroup):
+    """One place in a collection's order: an object or a child folder."""
     object: bpy.props.PointerProperty(type=bpy.types.Object)
+    folder: bpy.props.PointerProperty(type=bpy.types.Collection)
 
 
 class FOFUXO_PG_layers_2d(bpy.types.PropertyGroup):
@@ -322,8 +353,8 @@ class FOFUXO_PG_layers_2d(bpy.types.PropertyGroup):
         name="New Objects", default='FRONT',
         items=(('FRONT', "In Front", "New objects go in front; a copy goes right in front of its source"),
                ('BACK', "Behind", "New objects go behind; a copy goes right behind its source")))
-    # Objects of this collection from front to back; kept on every collection
-    # of the stack, not only the root.
+    # Objects and folders of this collection from front to back; kept on every
+    # collection of the stack, not only the root.
     object_order: bpy.props.CollectionProperty(type=FOFUXO_PG_layer_object)
     # Hidden node group whose interface tree shows the stack (root only).
     view: bpy.props.PointerProperty(type=bpy.types.NodeTree)
@@ -347,6 +378,53 @@ def folder_of(root, obj):
     return next((c for c in front_to_back(root) if obj in stored_order(c)), None)
 
 
+def parent_folder(root, folder):
+    return next((c for c in front_to_back(root) if folder in c.children.values()), None)
+
+
+def link_children(collection, wanted):
+    """Relink the collection's folders in the wanted order."""
+    current = list(collection.children)
+    if current == wanted:
+        return
+    first = next((i for i, (a, b) in enumerate(zip(current, wanted)) if a != b), len(wanted))
+    states = layer_collection_states()
+    for child in wanted[first:]:
+        if child in collection.children.values():
+            collection.children.unlink(child)
+    for child in wanted[first:]:
+        collection.children.link(child)
+    restore_layer_collection_states(states)
+
+
+def store_folder_order(collection, order):
+    link_children(collection, [e for e in order if not isinstance(e, bpy.types.Object)])
+    store_entries(collection, order)
+
+
+def move_folder_step(root, folder, up):
+    """Move a folder one place among what is around it; at the edge of its
+    parent it moves out, next to the parent."""
+    parent = parent_folder(root, folder)
+    order = entries(parent)
+    index = order.index(folder)
+    target = index + (-1 if up else 1)
+    if 0 <= target < len(order):
+        order[index], order[target] = order[target], order[index]
+        store_folder_order(parent, order)
+    elif parent != root:
+        outer = parent_folder(root, parent)
+        outer_order = entries(outer)
+        outer_order.insert(outer_order.index(parent) + (0 if up else 1), folder)
+        states = layer_collection_states()
+        parent.children.unlink(folder)
+        outer.children.link(folder)
+        restore_layer_collection_states(states)
+        store_folder_order(parent, [e for e in order if e != folder])
+        store_folder_order(outer, outer_order)
+    sync_all()
+
+
 def move_step(root, obj, up):
     """Move obj one place up (to the front) or down among the drawn objects.
     Next to an object of another folder, it first moves into that folder, at
@@ -358,20 +436,20 @@ def move_step(root, obj, up):
     neighbour = drawn[index]
     folder, other = folder_of(root, obj), folder_of(root, neighbour)
     if folder == other:
-        order = stored_order(folder)
+        order = entries(folder)
         a, b = order.index(obj), order.index(neighbour)
         order[a], order[b] = order[b], order[a]
-        store_order(folder, order)
+        store_entries(folder, order)
     else:
         saved = base_states([obj])
-        store_order(folder, [o for o in stored_order(folder) if o != obj])
+        store_entries(folder, [e for e in entries(folder) if e != obj])
         if obj not in other.objects.values():
             other.objects.link(obj)
         folder.objects.unlink(obj)
-        order = stored_order(other)
+        order = entries(other)
         index = order.index(neighbour)
         order.insert(index + 1 if up else index, obj)
-        store_order(other, order)
+        store_entries(other, order)
         restore_base_states(saved)
     sync_all()
 
@@ -382,10 +460,14 @@ def stack_root(obj):
 
 VIEW_PREFIX = ".2D Layers "
 POLL_INTERVAL = 0.25
-# Per root name: the view's signature as last written, and its active item
-# as last left by this module.
+# Put before a folder's name in the view: all rows are panels, this tells them
+# apart.
+FOLDER_MARK = "\U0001F4C1 "
+# Per root name: the view's signature as last written, its active item as last
+# left by this module, and the active object behind it.
 view_written = {}
 view_active = {}
+view_object = {}
 
 
 def view_of(root):
@@ -397,18 +479,28 @@ def view_of(root):
     return settings.view
 
 
+def tag(thing):
+    """What a view item's description holds: an object and a folder can share
+    a name."""
+    return ("O/" if isinstance(thing, bpy.types.Object) else "C/") + thing.name
+
+
+def shown_name(thing):
+    return thing.name if isinstance(thing, bpy.types.Object) else FOLDER_MARK + thing.name
+
+
 def wanted_items(root):
-    """(kind, thing, parent thing) in the order the view shows them."""
+    """(thing, parent thing) in the order the view shows them."""
     items, seen = [], set()
 
     def walk(collection, parent):
-        for obj in stored_order(collection):
-            if obj not in seen:
-                seen.add(obj)
-                items.append(('SOCKET', obj, parent))
-        for child in collection.children:
-            items.append(('PANEL', child, parent))
-            walk(child, child)
+        for thing in entries(collection):
+            if not isinstance(thing, bpy.types.Object):
+                items.append((thing, parent))
+                walk(thing, thing)
+            elif thing not in seen:
+                seen.add(thing)
+                items.append((thing, parent))
     walk(root, None)
     return items
 
@@ -428,31 +520,33 @@ def write_view(root):
     view = view_of(root)
     interface = view.interface
     wanted = wanted_items(root)
-    existing = {(item.item_type, item.description): item for item in interface.items_tree}
+    # Views of older versions have sockets and untagged panels: they go.
+    for item in list(interface.items_tree):
+        if item.item_type != 'PANEL' or item.description[:2] not in {"O/", "C/"}:
+            interface.remove(item)
+    existing = {item.description: item for item in interface.items_tree}
     keep = set()
-    for kind, thing, _parent in wanted:
-        item = existing.get((kind, thing.name))
+    for thing, _parent in wanted:
+        key = tag(thing)
+        item = existing.get(key)
         if item is None:
-            if kind == 'PANEL':
-                item = interface.new_panel(thing.name)
-            else:
-                item = interface.new_socket(thing.name, in_out='INPUT', socket_type='NodeSocketObject')
-            item.description = thing.name
-            existing[(kind, thing.name)] = item
-        if item.name != thing.name:
-            item.name = thing.name
-        keep.add((kind, thing.name))
+            item = interface.new_panel(shown_name(thing))
+            item.description = key
+            existing[key] = item
+        if item.name != shown_name(thing):
+            item.name = shown_name(thing)
+        keep.add(key)
     for key, item in list(existing.items()):
         if key not in keep:
             interface.remove(item)
             del existing[key]
     positions = {}
-    for kind, thing, parent in wanted:
-        item = existing[(kind, thing.name)]
+    for thing, parent in wanted:
+        item = existing[tag(thing)]
         position = positions.get(parent, 0)
         positions[parent] = position + 1
-        if parent_key(item) != (parent.name if parent else "") or item.position != position:
-            panel = existing[('PANEL', parent.name)] if parent else None
+        if parent_key(item) != (tag(parent) if parent else "") or item.position != position:
+            panel = existing[tag(parent)] if parent else None
             interface.move_to_parent(item, panel, position)
     view_written[root.name] = signature(view)
 
@@ -497,60 +591,67 @@ def apply_view(root):
     """Give the scene the folders, order and names the view shows."""
     interface = view_of(root).interface
     tree = folders(root)
-    collections = {c.name: c for c in tree}
-    objects = {obj.name: obj for c in tree for obj in c.objects}
-    children = {root: []}
-    order = {root: []}
+    things = {tag(c): c for c in tree}
+    things.update({tag(obj): obj for c in tree for obj in c.objects})
+    old_stack = list(stack(root))
+    order = {}
     renames = []
-    for item in interface.items_tree:
-        parent = collections.get(parent_key(item), root) if parent_key(item) else root
-        if item.item_type == 'PANEL':
-            collection = collections.get(item.description)
-            if collection is None or collection == root:
+
+    def depth_in_stack(thing):
+        """Where thing starts in the old stack; an empty folder counts as last."""
+        first = thing if isinstance(thing, bpy.types.Object) else next(stack(thing), None)
+        return old_stack.index(first) if first in old_stack else len(old_stack)
+
+    def read(items, owner):
+        """The things of these items, with what was dropped on an object's row
+        put next to it: in front if it came from behind, behind if from the
+        front."""
+        result = []
+        for item in items:
+            thing = things.get(item.description)
+            if thing is None or thing == root:
                 continue
-            children.setdefault(parent, []).append(collection)
-            children.setdefault(collection, [])
-            order.setdefault(collection, [])
-        else:
-            collection = objects.get(item.description)
-            if collection is None:
-                continue
-            order.setdefault(parent, []).append(collection)
-        renames.append((collection, item.name))
+            renames.append((thing, item.name.removeprefix(FOLDER_MARK.strip()).lstrip()))
+            inner = read(item.interface_items, owner if isinstance(thing, bpy.types.Object) else thing)
+            if isinstance(thing, bpy.types.Object):
+                from_behind = [e for e in inner if depth_in_stack(e) > depth_in_stack(thing)]
+                result += from_behind + [thing] + [e for e in inner if e not in from_behind]
+            else:
+                order[thing] = inner
+                result.append(thing)
+        return result
+    order[root] = read([item for item in interface.items_tree if not parent_key(item)], root)
 
     # Folders: parent and order.
     states = None
-    for collection, wanted in children.items():
-        if list(collection.children) == wanted:
-            continue
-        states = states or layer_collection_states()
+    for collection, wanted in order.items():
         for child in wanted:
-            if child not in collection.children.values():
-                for other in tree:
-                    if child in other.children.values():
-                        other.children.unlink(child)
-                collection.children.link(child)
-        current = list(collection.children)
-        first = next((i for i, (a, b) in enumerate(zip(current, wanted)) if a != b), len(wanted))
-        for child in wanted[first:]:
-            collection.children.unlink(child)
-        for child in wanted[first:]:
+            if isinstance(child, bpy.types.Object) or child in collection.children.values():
+                continue
+            states = states or layer_collection_states()
+            for other in tree:
+                if child in other.children.values():
+                    other.children.unlink(child)
             collection.children.link(child)
     if states:
         restore_layer_collection_states(states)
+    for collection, wanted in order.items():
+        link_children(collection, [e for e in wanted if not isinstance(e, bpy.types.Object)]
+                      + [c for c in collection.children if c not in wanted])
 
     # Objects: folder and order.
     for collection, wanted in order.items():
         for obj in wanted:
-            if obj not in collection.objects.values():
+            if isinstance(obj, bpy.types.Object) and obj not in collection.objects.values():
                 saved = base_states([obj])
                 collection.objects.link(obj)
                 for other in tree:
                     if other != collection and obj in other.objects.values():
                         other.objects.unlink(obj)
-                        store_order(other, [o for o in stored_order(other) if o != obj])
                 restore_base_states(saved)
-        store_order(collection, wanted + [o for o in stored_order(collection) if o not in wanted])
+    for collection, wanted in order.items():
+        members = set(collection.objects)
+        store_entries(collection, wanted + [e for e in entries(collection) if e not in wanted and e in members])
 
     for thing, name in renames:
         if name and thing.name != name:
@@ -576,30 +677,43 @@ def push_undo(message):
         pass
 
 
-def active_item_name(view):
+def active_item_tag(view):
     item = view.interface.active
-    return item.description if item and item.item_type == 'SOCKET' else None
+    return item.description if item else None
+
+
+def active_folder(root):
+    """The folder the user clicked in the view, if that is the active item."""
+    key = active_item_tag(view_of(root)) or ""
+    return next((c for c in folders(root) if c != root and tag(c) == key), None)
 
 
 def take_click(root, view, layer):
-    """An item the user made active in the view selects its object."""
-    name = active_item_name(view)
-    if root.name in view_active and name != view_active[root.name] and name in layer.objects \
-            and bpy.context.mode == 'OBJECT':
-        select_only(layer.objects[name], layer)
+    """An object's item the user made active in the view selects the object; a
+    folder's item stays active, for the arrows."""
+    key = active_item_tag(view)
+    if root.name in view_active and key != view_active[root.name] and (key or "").startswith("O/") \
+            and key[2:] in layer.objects and bpy.context.mode == 'OBJECT':
+        select_only(layer.objects[key[2:]], layer)
 
 
-def show_active(root, view, layer):
-    """Make the active object's item the active one, after the view was
-    rewritten (which can move the active item)."""
+def show_active(root, view, layer, kept_tag):
+    """After the view was rewritten (which can move the active item): keep the
+    clicked folder active until the active object changes, or else make the
+    active object's item the active one."""
     active = layer.objects.active
     interface = view.interface
+    active_name = active.name if active else None
+    wanted = "O/" + active_name if active else None
+    if (kept_tag or "").startswith("C/") and view_object.get(root.name, active_name) == active_name:
+        wanted = kept_tag
     for index, item in enumerate(interface.items_tree):
-        if item.item_type == 'SOCKET' and active is not None and item.description == active.name:
+        if item.description == wanted:
             if interface.active_index != index:
                 interface.active_index = index
             break
-    view_active[root.name] = active_item_name(view)
+    view_active[root.name] = active_item_tag(view)
+    view_object[root.name] = active_name
 
 
 def poll_views():
@@ -614,6 +728,7 @@ def poll_views():
         try:
             if view is not None and layer is not None:
                 take_click(root, view, layer)
+            kept_tag = active_item_tag(view) if view is not None else None
             if edited:
                 apply_view(root)
         finally:
@@ -624,7 +739,7 @@ def poll_views():
         try:
             write_view(root)
             if layer is not None:
-                show_active(root, view_of(root), layer)
+                show_active(root, view_of(root), layer, kept_tag)
         finally:
             updating = False
         if edited:
@@ -633,7 +748,7 @@ def poll_views():
 
 
 class FOFUXO_OT_layers_2d_move(bpy.types.Operator):
-    """Move the active object one layer to the front or to the back"""
+    """Move the folder clicked in the tree, or else the active object, one place to the front or to the back"""
 
     bl_idname = "object.fofuxo_layers_2d_move"
     bl_label = "Move Layer"
@@ -647,6 +762,11 @@ class FOFUXO_OT_layers_2d_move(bpy.types.Operator):
         return context.mode == 'OBJECT'
 
     def execute(self, context):
+        root = find_root(context.collection)
+        folder = active_folder(root) if root and root.fofuxo_layers_2d.view else None
+        if folder is not None:
+            move_folder_step(root, folder, self.up)
+            return {'FINISHED'}
         obj = bpy.data.objects.get(self.object_name) if self.object_name else context.object
         root = stack_root(obj) if obj else None
         if root is None:
