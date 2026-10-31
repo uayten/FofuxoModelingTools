@@ -213,7 +213,7 @@ def restore_modifier_inputs(group, saved):
             # A vertex group picked through the old attribute toggle becomes
             # the text of a group-name input.
             if item.socket_type == 'NodeSocketString':
-                mode, value = None, attribute_name if mode == 'ATTRIBUTE' and attribute_name else ""
+                mode, value = None, attribute_name if mode == 'ATTRIBUTE' and attribute_name else value
             if value is None:
                 continue
             # A socket may have changed type between versions: skip it then.

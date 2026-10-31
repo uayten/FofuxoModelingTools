@@ -1,6 +1,6 @@
 # Decisões
 
-<!-- project-docs: só o que vale agora. Próximo ID: D-014 · Próximo fato: F-013 -->
+<!-- project-docs: só o que vale agora. Próximo ID: D-015 · Próximo fato: F-015 -->
 
 ## Decisões
 
@@ -61,11 +61,11 @@ Por quê: o usuário quer controlar a largura pintando pesos, como weight paint 
 Origem: usuário
 Não escolhido: afinamento automático das pontas e folhas por ângulo - removidos pelo usuário.
 
-### D-011 Offset 2D: contorno por peças sobrepostas
-Decisão: o contorno é a forma mais, em cada aresta de borda, uma faixa da largura do Offset e, em cada vértice de borda, um disco (Round) ou o canto em esquadria limitado a 4 × Offset (Sharp); as peças se sobrepõem, sem polígono limpo. Fica Behind Distance abaixo da forma (-Z local); Offset e Behind Distance em unidades do mundo. Só cresce, não encolhe.
+### D-011 Offset 2D: contorno com cantos em esquadria
+Decisão: o contorno é a forma mais uma faixa da largura do Offset ao longo da borda, com os cantos em esquadria limitados a 4 × Offset. Não há cantos redondos: o usuário removeu o Round porque pesava demais; para arredondar, um Subdivision depois do modificador. Fica Behind Distance abaixo da forma (-Z local); Offset e Behind Distance em unidades do mundo. Só cresce, não encolhe. Padrão: Offset 0,7 cm. Width Group é um input de texto, como no Arabesque: o peso multiplica o Offset em cada vértice de borda; peso 0 ou fora do grupo fica sem borda; vazio ou nome inexistente dá o Offset inteiro.
 Por quê: vista de cima, a sobreposição é exatamente a forma crescida, sem tratar cantos côncavos nem autointerseção; o uso é o contorno da logo.
 Origem: sugestão da IA aceita (pedido do usuário: Offset 2D)
-Em Sharp, a faixa é soldada à forma (Merge by Distance) e tem as faces viradas para o mesmo lado dela, para um Subdivision depois do modificador alisar o contorno inteiro; em Round as peças soltas encolhem cada uma, então o Subdivision vai antes.
+A faixa é soldada à forma (Merge by Distance) e tem as faces viradas para o mesmo lado dela, para um Subdivision depois do modificador alisar o contorno inteiro.
 Não escolhido: Boolean para um polígono limpo - mais pesado e sem ganho visual.
 
 ### D-012 2D Layers: a árvore de collections é a pilha
@@ -79,7 +79,16 @@ Por quê: o usuário quer cor, opacidade e desfoque, e a sombra logo atrás do o
 Origem: usuário (cor, opacidade, desfoque, logo atrás); plano único, mundo e material: sugestão da IA
 Não escolhido: Blended - liso com poucas amostras, mas escurece as sobreposições; Boolean para unir as peças - pesado. Limite: Dithered pede ~256 amostras no Eevee; no Cycles, desfoque sobre peças sobrepostas sai manchado.
 
+### D-014 Clip 2D: recorte por boolean, sem a borda e a sombra da peça
+Decisão: o Clip 2D faz Intersect (Exact) do objeto com um prisma feito da forma achatada do Target, em vez de máscara no material, para o resultado continuar sendo malha com o próprio material. O resultado fica Front Distance acima da altura do próprio objeto (+Z local, unidades do mundo, padrão 1 mm, negativo vai para trás), e o Target não precisa estar no mesmo Z. Offset 2D e Shadow 2D marcam suas faces no atributo `fofuxo_part`, e o prisma as ignora; Include Outline devolve a borda. O prisma passa por um Union antes, porque as peças de uma borda se sobrepõem. Sem Target ou com Target sem faces, nada é cortado. Com dois objetos selecionados, o operador já preenche o Target.
+
 ## Fatos verificados
+
+### F-013 Mesh Boolean Exact com superfície aberta
+Fato: Intersect de um plano aberto com um volume fechado devolve só o pedaço do plano dentro do volume, na altura e com o material do plano; o material do volume entra nos slots do resultado sem ser usado.
+
+### F-014 Input Object de modificador por Python
+Fato: `modifier.properties.inputs.<id>.value = objeto` não faz o depsgraph ligar o modificador ao objeto (aviso "not evaluated yet"); `modifier.node_group = modifier.node_group` refaz a ligação. Escolher o objeto na interface funciona sem isso.
 
 ### F-011 Transparência sobreposta no Eevee e no Cycles
 Fato: faces transparentes sobrepostas no mesmo plano e no mesmo objeto aparecem uma vez só: no Eevee Dithered (o limiar do pontilhado vem da posição, igual nas duas) e no Cycles (o raio pega uma das faces); com Z diferente, a opacidade acumula nos dois. No Eevee Blended, acumula mesmo no mesmo plano; com Transparency Overlap desligado, deixa de acumular com 0,1 mm de distância, mas não com 0,01 mm. O Dithered tem grão visível com 16 e 64 amostras e fica limpo perto de 256.

@@ -3,17 +3,19 @@
 """Offset 2D: Geometry Nodes modifier that outlines a flat shape.
 
 The outline is the shape grown by Offset in the object's local XY plane, the
-way a vector program offsets a path. It is not one clean polygon: it is the
-shape's own faces plus, along every border edge, a strip as wide as Offset,
-and at every border vertex either a disc (Round corners) or the miter between
-the two strips (Sharp corners, limited to 4 x Offset). Seen flat, these
-overlapping pieces are exactly the grown shape, and concave corners need no
-special care.
+way a vector program offsets a path. It is the shape's own faces plus, along
+the border, a strip as wide as Offset whose corners end at the miter between
+their two edges, limited to 4 x Offset. The outline is one mesh, so a
+Subdivision Surface after the modifier rounds it as a whole.
 
 Each border edge's outward direction comes from the winding of its face, so
 it works for faces of any shape and for flipped normals. Text and curve
 objects work too: text reaches the modifier already filled, curves are filled
 here.
+
+Width Group names a vertex group whose weight scales Offset at each border
+vertex: weight 1 is the full Offset, weight 0 (or outside the group) no outline
+at that vertex. Empty or a name that does not exist: the full Offset everywhere.
 
 The outline sits Behind Distance below the shape (local -Z), so it reads as a
 border when seen from above. Offset and Behind Distance are in world units:
@@ -29,18 +31,24 @@ GROUP_NAME = "Offset 2D"
 # Custom property that marks the node group as created by this tool. Its
 # value is the version of the node setup (see arabesque.py).
 GROUP_KEY = "fofuxo_offset_2d"
-GROUP_VERSION = 3
+GROUP_VERSION = 6
 # Attributes that only live inside the node group.
 OUTWARD_ATTRIBUTE = "fofuxo_outward"
 MEAN_ATTRIBUTE = "fofuxo_outward_mean"
 OFFSET_ATTRIBUTE = "fofuxo_offset"
 FACING_ATTRIBUTE = "fofuxo_facing"
-# Sharp corners stop at this many times Offset from the border vertex.
+WEIGHT_ATTRIBUTE = "fofuxo_width_weight"
+# Face attribute that stays on the result, for Clip 2D to tell what is not the
+# object's shape: the outline of this tool and the shadow of Shadow 2D.
+PART_ATTRIBUTE = "fofuxo_part"
+PART_OUTLINE = 1
+PART_SHADOW = 2
+# Corners stop at this many times Offset from the border vertex.
 MITER_LIMIT = 4.0
 
 TRANSLATIONS = {
     "pt_BR": {("*", english): portuguese for english, portuguese in (
-        ("Corners", "Cantos"),
+        ("Width Group", "Grupo de Largura"),
         ("Keep Original", "Manter Original"),
         ("Behind Distance", "Distância Atrás"),
     )},
@@ -84,13 +92,11 @@ def upgrade_on_load(_filepath=None):
 def build_interface(interface):
     interface.new_socket("Geometry", in_out='INPUT', socket_type='NodeSocketGeometry')
     specs = (
-        ("Offset", 'NodeSocketFloat', 0.02, 0.0, 100.0, 'DISTANCE',
+        ("Offset", 'NodeSocketFloat', 0.007, 0.0, 100.0, 'DISTANCE',
          "How far the outline grows past the shape's border, in world units"),
-        ("Corners", 'NodeSocketMenu', None, None, None, None,
-         "Round: corners follow a circle (put a Subdivision Surface before this modifier). "
-         "Sharp: corners keep their point; the outline is one piece, so a Subdivision Surface after "
-         "this modifier rounds it"),
-        ("Resolution", 'NodeSocketInt', 32, 3, 512, None, "Segments of a full circle at the round corners"),
+        ("Width Group", 'NodeSocketString', "", None, None, None,
+         "Vertex group whose weight scales Offset: weight 1 is the full Offset, weight 0 or outside the group "
+         "has no outline. Empty: the full Offset everywhere"),
         ("Material", 'NodeSocketMaterial', None, None, None, None,
          "Material of the outline. Empty: the outline has no material"),
         ("Keep Original", 'NodeSocketBool', True, None, None, None, "Output the shape itself in front of the outline"),
@@ -247,34 +253,25 @@ def build_group(group):
     offset = b.math('DIVIDE', (-1200, -900), gi["Offset"], plane_scale, label="Offset in local units")
     behind = b.math('DIVIDE', (-1200, -1050), gi["Behind Distance"], up_scale, label="Behind in local units")
 
-    # Which way the shape faces at each vertex, for the Sharp strip to match.
+    # Which way the shape faces at each vertex, for the strip to match.
     normal = b.node('GeometryNodeInputNormal', (-1000, 300)).outputs["Normal"]
     facing = b.node('ShaderNodeSeparateXYZ', (-800, 300))
     b.connect(facing, {"Vector": normal})
     marked = b.store((-600, 150), shape, FACING_ATTRIBUTE, facing.outputs["Z"], 'FLOAT')
+
+    # Width Group's weight, stored while the vertex group can still be read.
+    group_weight = b.node('GeometryNodeInputNamedAttribute', (-1000, 600), data_type='FLOAT')
+    b.connect(group_weight, {"Name": gi["Width Group"]})
+    weight = b.switch('FLOAT', (-800, 600), group_weight.outputs["Exists"], 1.0, group_weight.outputs["Attribute"])
+    marked = b.store((-600, 450), marked, WEIGHT_ATTRIBUTE, weight, 'FLOAT')
     border, outward_field = outward_border(b, (-2000, -400), marked)
+    border_weight = b.attribute((-100, -100), WEIGHT_ATTRIBUTE, 'FLOAT')
+    width = b.math('MULTIPLY', (50, -100), offset, border_weight, label="Offset at the vertex")
 
-    # Round: a strip per edge (edges split apart, so each vertex moves along
-    # its own edge's direction) and a disc on every border vertex.
-    split = b.node('GeometryNodeSplitEdges', (200, 200))
-    b.connect(split, {"Mesh": border})
-    strips = extrude(b, (400, 200), split.outputs["Mesh"], scale(b, (250, 0), outward_field, offset))
-    disc = b.node('GeometryNodeMeshCircle', (200, 450), fill_type='NGON')
-    b.connect(disc, {"Vertices": gi["Resolution"], "Radius": offset})
-    instances = b.node('GeometryNodeInstanceOnPoints', (400, 450))
-    b.connect(instances, {"Points": border, "Instance": disc.outputs["Mesh"]})
-    discs = b.node('GeometryNodeRealizeInstances', (600, 450))
-    b.connect(discs, {"Geometry": instances.outputs["Instances"]})
-    round_outline = b.node('GeometryNodeJoinGeometry', (800, 300))
-    b.link(shape, round_outline.inputs["Geometry"])
-    b.link(strips, round_outline.inputs["Geometry"])
-    b.link(discs.outputs["Geometry"], round_outline.inputs["Geometry"])
-
-    # Sharp: one strip with the edges still joined, ending at the miters.
-    miter = miter_strip(b, (200, -150), border, outward_field, offset)
+    # One strip with the edges still joined, ending at the miters.
+    miter = miter_strip(b, (200, -150), border, outward_field, width)
     # Welded to the shape, the strip makes the outline one mesh, which a
-    # Subdivision Surface after the modifier smooths as a whole (the loose
-    # pieces of Round each shrink on their own).
+    # Subdivision Surface after the modifier smooths as a whole.
     # Extruded edges face whichever way their vertex order says: flip the
     # strip faces that disagree with the shape, or Subdivision breaks there.
     strip_facing = b.node('ShaderNodeSeparateXYZ', (750, -350))
@@ -288,30 +285,24 @@ def build_group(group):
     b.link(flipped.outputs["Mesh"], sharp_outline.inputs["Geometry"])
     welded = b.node('GeometryNodeMergeByDistance', (1100, -150))
     b.connect(welded, {"Geometry": sharp_outline.outputs["Geometry"], "Distance": 0.00001})
-    # Removed here, the only branch that has it: removing a missing
-    # attribute shows a warning on the modifier.
-    welded = b.connect(b.node('GeometryNodeRemoveAttribute', (1200, -300)),
-                       {"Geometry": welded.outputs["Geometry"], "Name": MEAN_ATTRIBUTE})
 
-    # The outline is the shape plus the border pieces, moved behind it.
-    corners = b.node('GeometryNodeMenuSwitch', (1100, 100), data_type='GEOMETRY')
-    corners.enum_items[0].name = "Round"
-    corners.enum_items[1].name = "Sharp"
-    b.connect(corners, {"Menu": gi["Corners"], "Round": round_outline.outputs["Geometry"],
-                        "Sharp": welded.outputs["Geometry"]})
+    # The outline is the shape plus the strip, moved behind it.
     material = b.node('GeometryNodeSetMaterial', (1300, 0))
-    b.connect(material, {"Geometry": corners.outputs[0], "Material": gi["Material"]})
+    b.connect(material, {"Geometry": welded.outputs["Geometry"], "Material": gi["Material"]})
     below = b.vector((1350, -250), z=b.math('MULTIPLY', (1250, -300), behind, -1.0))
     moved = b.node('GeometryNodeTransform', (1500, 0))
     b.connect(moved, {"Geometry": material.outputs["Geometry"], "Translation": below})
+    # Without the original, the outline is all the shape there is.
+    outline = b.store((1600, -150), moved.outputs["Geometry"], PART_ATTRIBUTE,
+                      b.switch('INT', (1500, -300), gi["Keep Original"], 0, PART_OUTLINE), 'INT', domain='FACE')
 
     keep = b.node('GeometryNodeSwitch', (1500, 250), input_type='GEOMETRY')
     b.connect(keep, {"Switch": gi["Keep Original"], "True": shape})
     result = b.node('GeometryNodeJoinGeometry', (1650, 0))
-    b.link(moved.outputs["Geometry"], result.inputs["Geometry"])
+    b.link(outline, result.inputs["Geometry"])
     b.link(keep.outputs["Output"], result.inputs["Geometry"])
     cleaned = result.outputs["Geometry"]
-    for row, name in enumerate((OUTWARD_ATTRIBUTE, OFFSET_ATTRIBUTE, FACING_ATTRIBUTE)):
+    for row, name in enumerate((OUTWARD_ATTRIBUTE, MEAN_ATTRIBUTE, OFFSET_ATTRIBUTE, FACING_ATTRIBUTE, WEIGHT_ATTRIBUTE)):
         remove = b.node('GeometryNodeRemoveAttribute', (1700, -200 - 150 * row))
         cleaned = b.connect(remove, {"Geometry": cleaned, "Name": name}).outputs["Geometry"]
     b.link(cleaned, group_output.inputs["Geometry"])

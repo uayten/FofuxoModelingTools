@@ -29,14 +29,14 @@ import bpy
 from bpy.app.handlers import persistent
 
 from .arabesque import Builder, restore_modifier_inputs, save_modifier_inputs
-from .offset_2d import (MEAN_ATTRIBUTE, OFFSET_ATTRIBUTE, OUTWARD_ATTRIBUTE, fill_shape, miter_strip,
-                        object_scales, outward_border)
+from .offset_2d import (MEAN_ATTRIBUTE, OFFSET_ATTRIBUTE, OUTWARD_ATTRIBUTE, PART_ATTRIBUTE, PART_SHADOW,
+                        fill_shape, miter_strip, object_scales, outward_border)
 
 GROUP_NAME = "Shadow 2D"
 # Custom property that marks the node group as created by this tool. Its
 # value is the version of the node setup (see arabesque.py).
 GROUP_KEY = "fofuxo_shadow_2d"
-GROUP_VERSION = 1
+GROUP_VERSION = 2
 MATERIAL_NAME = "Shadow 2D"
 MATERIAL_KEY = "fofuxo_shadow_2d"
 MATERIAL_VERSION = 1
@@ -215,9 +215,10 @@ def build_group(group):
                       'FLOAT_COLOR')
     material = b.node('GeometryNodeSetMaterial', (2150, 100))
     b.connect(material, {"Geometry": colored, "Material": gi["Material"]})
+    marked = b.store((2200, -100), material.outputs["Geometry"], PART_ATTRIBUTE, PART_SHADOW, 'INT', domain='FACE')
 
     result = b.node('GeometryNodeJoinGeometry', (2300, 0))
-    b.link(material.outputs["Geometry"], result.inputs["Geometry"])
+    b.link(marked, result.inputs["Geometry"])
     b.link(shape, result.inputs["Geometry"])
     b.link(result.outputs["Geometry"], group_output.inputs["Geometry"])
 

@@ -3,7 +3,7 @@
 Atualizado: 2026-10-29
 
 ## Estado
-Seis ferramentas no `main`. Angle no Mirror, Merge Collection, Arabesque e Offset 2D estão aprovados. O Offset 2D (contorno 2D, cantos Round ou Sharp) foi aprovado com a correção para Subdivision depois dele. Spherical Bend (R-001) e 2D Layers (R-004) estão commitados e esperando teste do usuário.
+Seis ferramentas no `main`. Angle no Mirror, Merge Collection, Arabesque e Offset 2D estão aprovados. O Offset 2D (contorno 2D com cantos em esquadria) foi aprovado com a correção para Subdivision depois dele. Spherical Bend (R-001) e 2D Layers (R-004) estão commitados e esperando teste do usuário.
 
 No 2D Layers, o arraste com o mouse na árvore e o Ctrl+Z não foram testados de verdade. No teste automático, a árvore foi movida pela API.
 
