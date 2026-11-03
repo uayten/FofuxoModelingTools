@@ -1,6 +1,6 @@
 # Roadmap
 
-<!-- project-docs: só pendências; aprovado é apagado. Ordem = prioridade. Próximo ID: R-011 -->
+<!-- project-docs: só pendências; aprovado é apagado. Ordem = prioridade. Próximo ID: R-012 -->
 
 ## Em teste
 
@@ -15,6 +15,13 @@
 2. No Loja.blend, no modificador do objeto Nova Abóbada Geometry Nodes, trocar o node group pelo Spherical Bend do add-on e pôr Dome Height em 1: a abóbada fica igual à original com Flatten 0.
 3. Pôr Dome Height em 0,5: só a parte curva achata; o topo fica no lugar e os pilares continuam indo até o piso.
 4. Pôr Dome Height em 1,5: a parte curva fica mais alta.
+
+### R-011 Swap Rig: roupa de um rig MetaHuman para outro
+1. No Roupas.blend, apagar do SKM_Miller_Watch_LOD0 o Armature extra com o rig do corpo (sobra da versão modificador) e renomear o "Swap Rig" de volta, se quiser.
+2. Selecionar o rig SKM_Miller_T_Shirt, aba Armature: o painel Swap Rig tem uma checkbox no cabeçalho. Escolher o rig do corpo em New Rig e ligar a checkbox: os ossos vão para os ossos do rig novo, inclusive os auxiliares, e a camiseta vai junto. Desligar: o rig volta ao repouso e a camiseta ao que era.
+3. Em Pose Mode, arrastar Strength de 0 a 1: os ossos andam do repouso até o rig novo (no teste, 0,5 encaixou melhor que 1).
+4. Desligar Move Helper Bones: wrist_outer_l, wrist_inner_l, thumb_01_side_out_l e os auxiliares do peito acompanham o pai em vez de ir para o lugar.
+5. Apply: todas as malhas deformadas pelo rig antigo ficam como estavam na tela, filhas do rig do corpo, com o Armature apontando para ele e os pesos originais; a checkbox desliga.
 
 ## Em andamento
 
