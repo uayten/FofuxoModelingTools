@@ -1,6 +1,6 @@
 # Decisões
 
-<!-- project-docs: só o que vale agora. Próximo ID: D-017 · Próximo fato: F-017 -->
+<!-- project-docs: só o que vale agora. Próximo ID: D-017 · Próximo fato: F-018 -->
 
 ## Decisões
 
@@ -95,6 +95,9 @@ Origem: usuário (modificador, botões dos shape keys, aplicar e desativar); Shr
 Não escolhido: cage do corpo inflada com distância pintada (estilo Marmoset) - no teste mudou menos de 1% dos vértices: inflar ao longo da normal não muda o ponto mais próximo nas partes arredondadas, e na axila funde braço e tronco. Operadores soltos que encolhem, transferem e apagam o shape key - o usuário quer o shape key guardado e o modificador visível. Limite: no colete, o painel lateral encosta na pele da axila, que já tem peso do braço no próprio corpo; o Shrink to Source não resolve, só esculpir.
 
 ## Fatos verificados
+
+### F-017 Pele do braço do MetaHuman nos ossos corretivos
+Fato: no corpo MetaHuman (`SKM_MHC_nrw_tal_default_BodyMesh`), a pele do braço é pesada sobretudo nos ossos corretivos e de twist (`upperarm_twistCor_*`, `upperarm_bicep_*`, `upperarm_tricep_*`, `upperarm_twist_*`), filhos do `upperarm`, e pouco no `upperarm_*`. Roupa transferida do corpo herda isso: pouco peso no `upperarm` não é erro.
 
 ### F-016 Data Transfer: operador ignora os modificadores da fonte
 Fato: no 5.2.3, `bpy.ops.object.data_transfer` lê a malha original da fonte: com um Displace de 30 cm, o resultado foi igual ao sem Displace. O modificador Data Transfer lê a fonte avaliada e recebe a malha com os shape keys já aplicados (com `show_only_shape_key`, só o ativo). Aplicar um Data Transfer numa malha com shape keys é permitido. Numa cópia sem shape keys, com os vértices na forma do shape key, o resultado aplicado bateu com o do modificador vivo em todos os vértices.

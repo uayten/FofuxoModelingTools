@@ -13,7 +13,15 @@ Add-on para o Blender com ferramentas que agilizam a modelagem e a exportação:
 - o modificador **Arabesque**, que transforma um esqueleto de arestas em
   caules de arabesco em relevo;
 - o modificador **Offset 2D**, que cria um contorno em volta de uma forma
-  plana (mesh, texto ou curva), como o offset de um programa de vetor.
+  plana (mesh, texto ou curva), como o offset de um programa de vetor;
+- o modificador **Shadow 2D**, uma sombra projetada com cor, opacidade e
+  desfoque, como a Drop Shadow do Illustrator;
+- o painel **2D Layers**, que empilha as formas planas de uma collection em
+  camadas, sem precisar pensar no Z;
+- os botões **X/Y/Z de mirror no lattice**, que no Edit Mode copiam o que se
+  move para os pontos do lado oposto;
+- o modificador **Weight Fit**, que transfere os pesos de um corpo para uma
+  roupa grossa sem a axila e a virilha pegarem o membro errado.
 
 - [Instalação](#instalação)
 - [Uso](#uso)
@@ -90,6 +98,39 @@ então ele aparece como borda vista de cima. Com um Subdivision Surface depois
 do Offset 2D, use cantos *Sharp*: o contorno sai numa peça só e o Subdivision o
 arredonda inteiro. Em *Round*, ponha o Subdivision antes. Sem material
 escolhido, o contorno fica sem material.
+
+O **Shadow 2D** usa um material com transparência *Dithered*: no Eevee, a
+sombra sai lisa com cerca de 256 amostras de render; com poucas, granulada.
+
+O **2D Layers** fica na aba *Collection* das propriedades. As collections
+filhas viram pastas, e a ordem das camadas fica na árvore do painel, onde
+objetos e pastas se misturam; a altura de cada camada é calculada sozinha.
+
+No lattice, os botões **X/Y/Z** ficam no cabeçalho de ferramentas, no Edit
+Mode. Eles copiam o deslocamento, não a posição: ligar não faz nenhum ponto
+pular, e a assimetria que já existe continua.
+
+O **Weight Fit** é um Data Transfer de pesos lido numa forma da roupa
+encaixada no corpo. Numa roupa grossa, o ponto de pele mais próximo pode ser
+o membro errado (a lateral do colete pega o braço); encaixada, cada parte
+encosta na pele certa. O fluxo:
+
+1. Selecione o corpo e depois a roupa (ativa) e escolha *Add Modifier >
+   Fofuxo > Weight Fit*. O painel **Weight Fit** aparece acima dos
+   modificadores.
+2. Clique no botão ao lado de *Fit Shape*: ele cria o shape key do encaixe,
+   que o Sculpt passa a editar. *Strength* mostra da forma original (0) à
+   encaixada (1).
+3. *Shrink to Source* encosta o shape key na pele, partindo dele como está;
+   depois, corrija com os pincéis de sculpt e rode de novo se precisar.
+4. *Apply and Disable* aplica os pesos lidos no encaixe e desliga o
+   modificador. Ele e os shape keys ficam para a próxima vez, e o encaixe
+   continua onde estava.
+
+Tudo usa a pose atual do armature: o ajuste fino rende com os braços abertos,
+com a axila à vista. A roupa só fica posada com os pesos que já tem, então
+faça a primeira passada em repouso. O shape key do encaixe vai junto no FBX
+(com valor 0); apague-o antes de exportar se não quiser.
 
 Os modificadores Geometry Nodes ficam salvos no `.blend`, então quem abre
 o arquivo sem o add-on vê o mesmo resultado.
