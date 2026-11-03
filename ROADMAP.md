@@ -1,8 +1,14 @@
 # Roadmap
 
-<!-- project-docs: só pendências; aprovado é apagado. Ordem = prioridade. Próximo ID: R-009 -->
+<!-- project-docs: só pendências; aprovado é apagado. Ordem = prioridade. Próximo ID: R-010 -->
 
 ## Em teste
+
+### R-009 Clip 2D segue o Z do Target
+1. No Logo em 3D.blend, com um plane com Clip 2D e Target no Rosto: o recorte aparece logo na frente do Rosto, mesmo com o plane em outro lugar da pilha do 2D Layers.
+2. Arrastar o Rosto para outro lugar na árvore do 2D Layers: o recorte vai junto.
+3. Aumentar Front Distance acima do Step do 2D Layers (2 mm): o recorte passa para a frente da peça seguinte.
+4. Limpar o Target: o plane volta inteiro, na própria altura.
 
 ### R-001 Spherical Bend no add-on
 1. Num mesh plano, escolher Add Modifier > Fofuxo > Spherical Bend: o modificador aparece com Limit Radius em 700.

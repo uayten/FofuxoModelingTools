@@ -1,6 +1,6 @@
 # Decisões
 
-<!-- project-docs: só o que vale agora. Próximo ID: D-015 · Próximo fato: F-015 -->
+<!-- project-docs: só o que vale agora. Próximo ID: D-016 · Próximo fato: F-016 -->
 
 ## Decisões
 
@@ -80,9 +80,18 @@ Origem: usuário (cor, opacidade, desfoque, logo atrás); plano único, mundo e 
 Não escolhido: Blended - liso com poucas amostras, mas escurece as sobreposições; Boolean para unir as peças - pesado. Limite: Dithered pede ~256 amostras no Eevee; no Cycles, desfoque sobre peças sobrepostas sai manchado.
 
 ### D-014 Clip 2D: recorte por boolean, sem a borda e a sombra da peça
-Decisão: o Clip 2D faz Intersect (Exact) do objeto com um prisma feito da forma achatada do Target, em vez de máscara no material, para o resultado continuar sendo malha com o próprio material. O resultado fica Front Distance acima da altura do próprio objeto (+Z local, unidades do mundo, padrão 1 mm, negativo vai para trás), e o Target não precisa estar no mesmo Z. Offset 2D e Shadow 2D marcam suas faces no atributo `fofuxo_part`, e o prisma as ignora; Include Outline devolve a borda. O prisma passa por um Union antes, porque as peças de uma borda se sobrepõem. Sem Target ou com Target sem faces, nada é cortado. Com dois objetos selecionados, o operador já preenche o Target.
+Decisão: o Clip 2D faz Intersect (Exact) do objeto com um prisma feito da forma achatada do Target, em vez de máscara no material, para o resultado continuar sendo malha com o próprio material. O resultado fica Front Distance acima do ponto mais alto do Target (+Z local, unidades do mundo, padrão 1 mm, negativo vai para trás), onde quer que o próprio objeto esteja em Z: a sombra acompanha a peça na pilha do 2D Layers, e o lugar dela na pilha não muda onde ela aparece. Sem Target, conta da altura do próprio objeto. Offset 2D e Shadow 2D marcam suas faces no atributo `fofuxo_part`, e o prisma as ignora; Include Outline devolve a borda. O prisma passa por um Union antes, porque as peças de uma borda se sobrepõem. Sem Target ou com Target sem faces, nada é cortado. Com dois objetos selecionados, o operador já preenche o Target.
+
+### D-015 Lattice Mirror: botões X/Y/Z que copiam o deslocamento
+Decisão: botões X/Y/Z no tool header, no Edit Mode do lattice, guardados no próprio Lattice (`fofuxo_mirror`). A cada depsgraph update, o que mudou desde a última cópia das posições passa para os pontos opostos, escolhidos pelo lugar na grade. Copia o deslocamento, não a posição: ligar não faz nada pular e a assimetria que já existe continua. Pontos no plano de mirror não saem dele. Par com os dois lados selecionados não é tocado; com Proportional Editing, vale o selecionado e, sem nenhum selecionado, o que se moveu mais. Make Regular e Flip, que mexem em todos os pontos, ficam como estão.
+Por quê: o Blender não tem mirror em lattice, e o usuário quer o mesmo botão da modelagem.
+Origem: usuário (o botão); o comportamento: sugestão da IA aceita
+Não escolhido: parear por posição, como o Select Mirror - erra em lattice deformado; copiar a posição - o ponto oposto pula no primeiro movimento.
 
 ## Fatos verificados
+
+### F-015 Lattice em Edit Mode pelo Python
+Fato: no 5.2.3, `lattice.points` lê e escreve os dados de edição (`co_deform`, `select`, `foreach_get`), e `depsgraph_update_post` dispara durante um transform modal. O undo de operador que não é modal grava o passo antes do update, então escrita feita no handler fica fora do passo; `undo_post` e `redo_post` podem reaplicá-la. Confirmar um transform pode não gerar update nenhum, por isso o fim dele é observado por um timer. Make Regular tira a seleção de todos os pontos. `LatticePoint.co` devolve lixo em Z com o lattice em Edit Mode.
 
 ### F-013 Mesh Boolean Exact com superfície aberta
 Fato: Intersect de um plano aberto com um volume fechado devolve só o pedaço do plano dentro do volume, na altura e com o material do plano; o material do volume entra nos slots do resultado sem ser usado.

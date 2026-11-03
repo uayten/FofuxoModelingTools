@@ -6,12 +6,14 @@ Like a clipping mask in a vector program: only the part of this object that
 lies over Target stays, seen along this object's local Z, and it follows
 Target when Target changes. This object keeps its own faces and materials; the
 cut is a boolean with a prism made from Target's flattened shape. The result
-sits Front Distance above the object's own height (local +Z), in world units.
+sits Front Distance above Target's highest point (local +Z), in world units,
+wherever this object or Target are in Z, so it stays right in front of Target.
 
 The prism uses Target's shape as it comes out of its modifiers, without the
 outline of Offset 2D (unless Include Outline is on) and without the shadow of
 Shadow 2D: those tools mark their faces (see PART_ATTRIBUTE in offset_2d.py).
-With no Target, or a Target with no faces, nothing is cut.
+With no Target, or a Target with no faces, nothing is cut and Front Distance
+counts from this object's own height.
 """
 
 import bpy
@@ -24,7 +26,7 @@ GROUP_NAME = "Clip 2D"
 # Custom property that marks the node group as created by this tool. Its
 # value is the version of the node setup (see arabesque.py).
 GROUP_KEY = "fofuxo_clip_2d"
-GROUP_VERSION = 2
+GROUP_VERSION = 3
 
 TRANSLATIONS = {
     "pt_BR": {("*", english): portuguese for english, portuguese in (
@@ -80,7 +82,7 @@ def build_interface(interface):
     front.min_value = -10.0
     front.max_value = 10.0
     front.subtype = 'DISTANCE'
-    front.description = "How far above this object's own height (local +Z) the result sits, in world units"
+    front.description = "How far above Target (local +Z) the result sits, in world units. No Target: above this object"
     interface.new_socket("Geometry", in_out='OUTPUT', socket_type='NodeSocketGeometry')
 
 
@@ -148,11 +150,18 @@ def build_group(group):
     has_target = b.compare('INT', 'GREATER_THAN', (1000, 300), faces.outputs["Face Count"], 0)
     result = b.switch('GEOMETRY', (1150, 0), has_target, shape, cut.outputs["Mesh"])
 
-    # Front Distance is in world units.
-    _object_info, _plane_scale, up_scale = object_scales(b, (400, 700))
+    # From this object's height to Target's highest point, read before the
+    # prism flattens it; then Front Distance, which is in world units.
+    target_bounds = b.node('GeometryNodeBoundBox', (800, 500))
+    b.connect(target_bounds, {"Geometry": target_shape})
+    target_top = b.connect(b.node('ShaderNodeSeparateXYZ', (1000, 500)),
+                           {"Vector": target_bounds.outputs["Max"]}).outputs["Z"]
+    climb = b.switch('FLOAT', (1300, 400), has_target, 0.0, b.math('SUBTRACT', (1150, 500), target_top, lowest))
+    _object_info, _plane_scale, up_scale = object_scales(b, (400, 900))
     front = b.math('DIVIDE', (1300, 200), gi["Front Distance"], up_scale, label="Front in local units")
     raised = b.node('GeometryNodeTransform', (1500, 0))
-    b.connect(raised, {"Geometry": result, "Translation": b.vector((1400, 200), z=front)})
+    b.connect(raised, {"Geometry": result,
+                       "Translation": b.vector((1400, 200), z=b.math('ADD', (1400, 300), climb, front))})
     b.link(raised.outputs["Geometry"], group_output.inputs["Geometry"])
 
 
