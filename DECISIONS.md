@@ -1,6 +1,6 @@
 # Decisões
 
-<!-- project-docs: só o que vale agora. Próximo ID: D-016 · Próximo fato: F-016 -->
+<!-- project-docs: só o que vale agora. Próximo ID: D-017 · Próximo fato: F-017 -->
 
 ## Decisões
 
@@ -88,7 +88,16 @@ Por quê: o Blender não tem mirror em lattice, e o usuário quer o mesmo botão
 Origem: usuário (o botão); o comportamento: sugestão da IA aceita
 Não escolhido: parear por posição, como o Select Mirror - erra em lattice deformado; copiar a posição - o ponto oposto pula no primeiro movimento.
 
+### D-016 Weight Fit: Data Transfer de pesos lido num shape key da roupa
+Decisão: um Data Transfer comum (Vertex Groups, Nearest Face Interpolated, todos para nome), depois do Armature, mais um painel na aba de modificadores com Base Shape e Fit Shape (botão que cria ou seleciona o shape key, que o Sculpt passa a editar, e põe o Fit Shape em 1 ou 0), um slider Strength (o valor do Fit Shape, com o pin do `show_only_shape_key` ao lado), Shrink to Source e Apply and Disable. Shrink to Source e Apply and Disable leem o Fit Shape inteiro, fixado só durante a operação, seja qual for o slider. O usuário encaixa a roupa no corpo no Fit Shape com os pincéis de sculpt; Shrink to Source puxa o Fit Shape como ele está até a pele (passos de 30% até a pele mais próxima, com o puxão alisado entre vizinhos): o que foi esculpido fica, e roupa já encostada não se mexe (rodar de novo move 95% dos vértices menos de 1 mm). Alisar as posições em vez do puxão fazia a roupa escorregar na pele a cada vez (mediana 5 mm) e apagava o que foi esculpido. Tudo funciona na pose atual do armature, para o ajuste fino com os braços abertos: Apply and Disable aplica numa cópia da roupa no Fit Shape e numa cópia da fonte, as duas posadas só pelos próprios Armature (sem Mask; o Armature entra mesmo desligado no viewport, senão a roupa sem pose era comparada ao corpo posado), e copia os pesos de volta por índice; Shrink to Source puxa a roupa posada e leva cada movimento ao repouso pelo crazyspace (`crazyspace_displacement_to_original`). Com o armature em repouso, é o mesmo que antes. Apply and Disable desliga o modificador e volta a mostrar a forma base; modificador e shape keys ficam para a próxima vez. Depois de aplicar, o Fit Shape é reescrito em repouso para que, posado com os pesos novos, fique onde estava na pose (com os pesos antigos): o shape key mora em repouso e é visto pela deformação dos pesos atuais, então sem isso o encaixe esculpido fugia a cada Apply (até 2,8 cm na Shirt 02) e só voltava com Ctrl+Z; com isso, o ajuste continua de onde parou e aplicar de novo lê a mesma forma. Smooth (padrão 0) suaviza os pesos aplicados, feito em código porque o Smooth do Blender só roda em Edit Mode ou Weight Paint. Apply and Disable devolve o Fit Shape a 0, que não muda a roupa no viewport nem no export. Configuração no objeto (`Object.fofuxo_weight_fit`), achando o modificador pelo nome.
+Por quê: o problema do usuário é a axila e a virilha, onde a roupa grossa fica mais perto do membro errado; ele quer ver e esculpir o encaixe e reaproveitar o modificador, em vez de duplicá-lo antes de aplicar.
+Origem: usuário (modificador, botões dos shape keys, aplicar e desativar); Shrink to Source: sugestão da IA aceita
+Não escolhido: cage do corpo inflada com distância pintada (estilo Marmoset) - no teste mudou menos de 1% dos vértices: inflar ao longo da normal não muda o ponto mais próximo nas partes arredondadas, e na axila funde braço e tronco. Operadores soltos que encolhem, transferem e apagam o shape key - o usuário quer o shape key guardado e o modificador visível. Limite: no colete, o painel lateral encosta na pele da axila, que já tem peso do braço no próprio corpo; o Shrink to Source não resolve, só esculpir.
+
 ## Fatos verificados
+
+### F-016 Data Transfer: operador ignora os modificadores da fonte
+Fato: no 5.2.3, `bpy.ops.object.data_transfer` lê a malha original da fonte: com um Displace de 30 cm, o resultado foi igual ao sem Displace. O modificador Data Transfer lê a fonte avaliada e recebe a malha com os shape keys já aplicados (com `show_only_shape_key`, só o ativo). Aplicar um Data Transfer numa malha com shape keys é permitido. Numa cópia sem shape keys, com os vértices na forma do shape key, o resultado aplicado bateu com o do modificador vivo em todos os vértices.
 
 ### F-015 Lattice em Edit Mode pelo Python
 Fato: no 5.2.3, `lattice.points` lê e escreve os dados de edição (`co_deform`, `select`, `foreach_get`), e `depsgraph_update_post` dispara durante um transform modal. O undo de operador que não é modal grava o passo antes do update, então escrita feita no handler fica fora do passo; `undo_post` e `redo_post` podem reaplicá-la. Confirmar um transform pode não gerar update nenhum, por isso o fim dele é observado por um timer. Make Regular tira a seleção de todos os pontos. `LatticePoint.co` devolve lixo em Z com o lattice em Edit Mode.

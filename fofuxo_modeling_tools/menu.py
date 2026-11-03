@@ -10,6 +10,7 @@ from .merge_collection import FOFUXO_OT_merge_collection_add
 from .offset_2d import FOFUXO_OT_offset_2d_add
 from .shadow_2d import FOFUXO_OT_shadow_2d_add
 from .spherical_bend import FOFUXO_OT_spherical_bend_add
+from .weight_fit import FOFUXO_OT_weight_fit_add
 
 # End of this module's name, whichever repository the add-on is installed in.
 MODULE_SUFFIX = "fofuxo_modeling_tools.menu"
@@ -27,6 +28,7 @@ class FOFUXO_MT_modifier_add(bpy.types.Menu):
         layout.operator(FOFUXO_OT_offset_2d_add.bl_idname, icon='MOD_OUTLINE')
         layout.operator(FOFUXO_OT_shadow_2d_add.bl_idname, icon='MOD_OPACITY')
         layout.operator(FOFUXO_OT_clip_2d_add.bl_idname, icon='MOD_BOOLEAN')
+        layout.operator(FOFUXO_OT_weight_fit_add.bl_idname, icon='MOD_DATA_TRANSFER')
 
 
 def draw_modifier_menu(self, context):
