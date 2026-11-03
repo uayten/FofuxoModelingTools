@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Fofuxo submenu at the end of the Add Modifier menu."""
+"""Fofuxo entries in Blender's menus: a submenu at the end of the Add Modifier
+menu, and Align Face to World in the edit-mesh context and Face menus."""
 
 import bpy
 
+from .align_face import FOFUXO_OT_align_face_to_world
 from .arabesque import FOFUXO_OT_arabesque_add
 from .clip_2d import FOFUXO_OT_clip_2d_add
 from .merge_collection import FOFUXO_OT_merge_collection_add
@@ -35,13 +37,26 @@ def draw_modifier_menu(self, context):
     self.layout.menu(FOFUXO_MT_modifier_add.bl_idname)
 
 
-def remove_stale_entries():
+def draw_align_face(self, context):
+    layout = self.layout
+    layout.separator()
+    layout.operator(FOFUXO_OT_align_face_to_world.bl_idname, icon='ORIENTATION_GLOBAL')
+
+
+# Menu each draw function is appended to.
+MENU_ENTRIES = (
+    ("OBJECT_MT_modifier_add", draw_modifier_menu),
+    ("VIEW3D_MT_edit_mesh_context_menu", draw_align_face),
+    ("VIEW3D_MT_edit_mesh_faces", draw_align_face),
+)
+
+
+def remove_stale_entries(menu, draw_func):
     """Drop an entry left by another copy of this module: reinstalling the
-    add-on in a running Blender can leave one, which doubles the submenu."""
-    add_menu = bpy.types.OBJECT_MT_modifier_add
-    for draw in list(getattr(add_menu.draw, "_draw_funcs", ())):
-        if draw.__name__ == draw_modifier_menu.__name__ and draw.__module__.endswith(MODULE_SUFFIX):
-            add_menu.remove(draw)
+    add-on in a running Blender can leave one, which doubles the entry."""
+    for draw in list(getattr(menu.draw, "_draw_funcs", ())):
+        if draw.__name__ == draw_func.__name__ and draw.__module__.endswith(MODULE_SUFFIX):
+            menu.remove(draw)
 
 
 classes = (FOFUXO_MT_modifier_add,)
@@ -50,11 +65,14 @@ classes = (FOFUXO_MT_modifier_add,)
 def register():
     for cls in classes:
         bpy.utils.register_class(cls)
-    remove_stale_entries()
-    bpy.types.OBJECT_MT_modifier_add.append(draw_modifier_menu)
+    for menu_name, draw_func in MENU_ENTRIES:
+        menu = getattr(bpy.types, menu_name)
+        remove_stale_entries(menu, draw_func)
+        menu.append(draw_func)
 
 
 def unregister():
-    bpy.types.OBJECT_MT_modifier_add.remove(draw_modifier_menu)
+    for menu_name, draw_func in reversed(MENU_ENTRIES):
+        getattr(bpy.types, menu_name).remove(draw_func)
     for cls in reversed(classes):
         bpy.utils.unregister_class(cls)
