@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """Fofuxo entries in Blender's menus: a submenu at the end of the Add Modifier
-menu, and Align Face to World in the edit-mesh context and Face menus."""
+menu, and Align to World in the edit-mesh context, Face and Edge menus."""
 
 import bpy
 
-from .align_face import FOFUXO_OT_align_face_to_world
+from .align_world import FOFUXO_OT_align_to_world
 from .arabesque import FOFUXO_OT_arabesque_add
 from .clip_2d import FOFUXO_OT_clip_2d_add
 from .merge_collection import FOFUXO_OT_merge_collection_add
@@ -37,17 +37,18 @@ def draw_modifier_menu(self, context):
     self.layout.menu(FOFUXO_MT_modifier_add.bl_idname)
 
 
-def draw_align_face(self, context):
+def draw_align_world(self, context):
     layout = self.layout
     layout.separator()
-    layout.operator(FOFUXO_OT_align_face_to_world.bl_idname, icon='ORIENTATION_GLOBAL')
+    layout.operator(FOFUXO_OT_align_to_world.bl_idname, icon='ORIENTATION_GLOBAL')
 
 
 # Menu each draw function is appended to.
 MENU_ENTRIES = (
     ("OBJECT_MT_modifier_add", draw_modifier_menu),
-    ("VIEW3D_MT_edit_mesh_context_menu", draw_align_face),
-    ("VIEW3D_MT_edit_mesh_faces", draw_align_face),
+    ("VIEW3D_MT_edit_mesh_context_menu", draw_align_world),
+    ("VIEW3D_MT_edit_mesh_faces", draw_align_world),
+    ("VIEW3D_MT_edit_mesh_edges", draw_align_world),
 )
 
 
