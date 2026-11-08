@@ -48,8 +48,9 @@ Os modificadores novos ficam no submenu *Add Modifier > Fofuxo*.
 
 O **Angle Mirror** espelha como o Mirror do Blender, em X, depois Y, depois Z,
 mas os três planos passam pela origem do objeto girados por *Rotation*. Bisect,
-Flip e Merge funcionam como no Mirror; não há Clipping, e as UVs não são
-espelhadas. Com Bisect ligado, as faces que cruzam o plano são cortadas por um
+Flip, Merge e Clipping funcionam como no Mirror; as UVs não são espelhadas.
+O Clipping é refeito pelo add-on a cada atualização do Edit Mode: depois de um
+Ctrl+Z, um vértice pode aparecer atravessado até a próxima mudança. Com Bisect ligado, as faces que cruzam o plano são cortadas por um
 boolean, mais lento que o Mirror: numa esfera de 8 mil faces, cerca de 0,1 s
 por atualização, contra 5 ms sem Bisect.
 

@@ -13,13 +13,19 @@ used by a kept face slides to where its edges cross the plane, so a face that
 crosses the plane is cut there. Merge welds the vertices that lie within
 Merge Distance / 2 of the plane with their mirrored copies.
 
-Unlike the stock Mirror, there is no Clipping (an Edit Mode option of the
-built-in modifier) and the UVs are not mirrored.
+Clipping works like the stock Mirror's, in Edit Mode: a vertex that was on a
+mirror plane (within Merge Distance / 2) stays on it, and a vertex that would
+cross a plane stops on it. The stock clipping lives in Blender's transform
+code and only looks at Mirror modifiers, so here a depsgraph handler does it
+after each update; the node group itself ignores the Clipping input. Unlike
+the stock Mirror, the UVs are not mirrored.
 """
 
 import math
 
+import bmesh
 import bpy
+import mathutils
 from bpy.app.handlers import persistent
 
 from .arabesque import Builder, restore_modifier_inputs, save_modifier_inputs
@@ -28,7 +34,7 @@ GROUP_NAME = "Angle Mirror"
 # Custom property that marks the node group as created by this tool. Its
 # value is the version of the node setup (see arabesque.py).
 GROUP_KEY = "fofuxo_angle_mirror"
-GROUP_VERSION = 1
+GROUP_VERSION = 2
 AXES = ("X", "Y", "Z")
 DEFAULT_ROTATION = (0.0, 0.0, math.radians(45.0))
 # Face attribute that marks the Bisect box inside the node group.
@@ -90,6 +96,8 @@ def build_interface(interface):
          "Weld the vertices on the mirror plane with their mirrored copies"),
         ("Merge Distance", 'NodeSocketFloat', 0.001, 0.0, 10.0, 'DISTANCE',
          "Vertices closer than this to their mirrored copy are welded, in local units"),
+        ("Clipping", 'NodeSocketBool', False, None, None, None,
+         "In Edit Mode, keep vertices on the mirror planes and stop them from crossing a plane"),
     ]
     for name, socket_type, default, minimum, maximum, subtype, description in specs:
         socket = interface.new_socket(name, in_out='INPUT', socket_type=socket_type)
@@ -251,6 +259,113 @@ def build_group(group):
     b.link(geometry, group_output.inputs["Geometry"])
 
 
+# Clipping: per edit-mode object, the vertices' distance to each enabled
+# plane when the current transform started, as
+# {object pointer: (mesh pointer, vertex count, planes, distances)}.
+clip_snapshots = {}
+clip_running = False
+
+
+def modifier_values(modifier, group):
+    """{input name: value} of an Angle Mirror modifier."""
+    values = {}
+    for item in group.interface.items_tree:
+        if item.item_type == 'SOCKET' and item.in_out == 'INPUT' and item.socket_type != 'NodeSocketGeometry':
+            socket = getattr(modifier.properties.inputs, item.identifier, None)
+            if socket is not None and hasattr(socket, "value") and getattr(socket, "type", 'VALUE') == 'VALUE':
+                values[item.name] = socket.value
+    return values
+
+
+def clip_planes(obj, group):
+    """(normal, tolerance) of every plane a clipping Angle Mirror of obj
+    mirrors across, in local space; empty when none clips."""
+    planes = []
+    for modifier in obj.modifiers:
+        if modifier.type != 'NODES' or modifier.node_group != group or not modifier.show_viewport:
+            continue
+        values = modifier_values(modifier, group)
+        if not values.get("Clipping"):
+            continue
+        rotation = values.get("Rotation", DEFAULT_ROTATION)
+        if not hasattr(rotation, "to_matrix"):
+            rotation = mathutils.Euler(rotation)
+        matrix = rotation.to_matrix()
+        tolerance = values.get("Merge Distance", 0.001) * 0.5
+        for column, axis in enumerate(AXES):
+            if values.get(axis):
+                planes.append((matrix.col[column].copy(), tolerance))
+    return planes
+
+
+def transforming():
+    """Whether a transform (move, rotate, slide, extrude...) is running."""
+    for window in bpy.context.window_manager.windows:
+        for operator in window.modal_operators:
+            name = operator.bl_idname
+            if name.startswith("TRANSFORM_OT_") or "_move" in name or "slide" in name:
+                return True
+    return False
+
+
+def clip_object(obj, planes, frozen):
+    key = obj.as_pointer()
+    mesh = obj.data
+    bm = bmesh.from_edit_mesh(mesh)
+    verts = bm.verts
+    snapshot = clip_snapshots.get(key)
+    plane_key = tuple((tuple(normal), tolerance) for normal, tolerance in planes)
+    changed = False
+    if (snapshot is not None and snapshot[0] == mesh.as_pointer() and snapshot[1] == len(verts)
+            and snapshot[2] == plane_key):
+        for (normal, tolerance), starts in zip(planes, snapshot[3]):
+            for vert, start in zip(verts, starts):
+                distance = vert.co.dot(normal)
+                if distance == 0.0:
+                    continue
+                # On the plane at the start, or crossed it since: onto it.
+                if abs(start) <= tolerance or start * distance < 0.0:
+                    vert.co -= normal * distance
+                    changed = True
+    if changed:
+        bmesh.update_edit_mesh(mesh, loop_triangles=False, destructive=False)
+    # Between transforms, remember where every vertex is. A changed vertex
+    # count (an extrude starting) also starts over from here.
+    if not frozen or snapshot is None or snapshot[1] != len(verts) or snapshot[2] != plane_key:
+        clip_snapshots[key] = (mesh.as_pointer(), len(verts), plane_key,
+                               [[vert.co.dot(normal) for vert in verts] for normal, _tolerance in planes])
+
+
+@persistent
+def clip_on_update(_scene=None, _depsgraph=None):
+    global clip_running
+    if clip_running:
+        return
+    group = find_group()
+    if group is None:
+        clip_snapshots.clear()
+        return
+    clip_running = True
+    try:
+        frozen = None
+        seen = set()
+        for obj in bpy.data.objects:
+            if obj.type != 'MESH' or obj.mode != 'EDIT':
+                continue
+            planes = clip_planes(obj, group)
+            if not planes:
+                continue
+            if frozen is None:
+                frozen = transforming()
+            seen.add(obj.as_pointer())
+            clip_object(obj, planes, frozen)
+        for key in list(clip_snapshots):
+            if key not in seen:
+                del clip_snapshots[key]
+    finally:
+        clip_running = False
+
+
 class FOFUXO_OT_angle_mirror_add(bpy.types.Operator):
     """Add a Mirror modifier whose planes are rotated, 45 degrees around Z by default, without an empty"""
 
@@ -280,11 +395,14 @@ def register():
     for cls in classes:
         bpy.utils.register_class(cls)
     bpy.app.handlers.load_post.append(upgrade_on_load)
+    bpy.app.handlers.depsgraph_update_post.append(clip_on_update)
     # The file already open when the add-on is enabled or updated.
     bpy.app.timers.register(upgrade_on_load, first_interval=0.0)
 
 
 def unregister():
     bpy.app.handlers.load_post.remove(upgrade_on_load)
+    bpy.app.handlers.depsgraph_update_post.remove(clip_on_update)
+    clip_snapshots.clear()
     for cls in reversed(classes):
         bpy.utils.unregister_class(cls)

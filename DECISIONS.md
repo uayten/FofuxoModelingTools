@@ -21,10 +21,10 @@ Por quê: o usuário não achou os itens no fim de Generate e recusou a aba no p
 Origem: usuário
 
 ### D-004 Mirror a 45° é um modificador Geometry Nodes próprio
-Decisão: modificador "Angle Mirror" no submenu Fofuxo, com X/Y/Z, Rotation (padrão 45° em Z), Bisect, Flip, Merge e Merge Distance; os planos passam pela origem do objeto. Bisect manda só as faces que cruzam o plano para um Mesh Boolean Exact contra uma caixa, e apaga as faces da caixa; Merge solda só os vértices a menos de Merge Distance / 2 do plano.
+Decisão: modificador "Angle Mirror" no submenu Fofuxo, com X/Y/Z, Rotation (padrão 45° em Z), Bisect, Flip, Merge e Merge Distance; os planos passam pela origem do objeto. Bisect manda só as faces que cruzam o plano para um Mesh Boolean Exact contra uma caixa, e apaga as faces da caixa; Merge solda só os vértices a menos de Merge Distance / 2 do plano. Clipping é um input que o node group ignora: um handler de depsgraph_update_post, em Edit Mode, guarda a distância de cada vértice a cada plano enquanto nenhum transform roda (`window.modal_operators`) e, a cada atualização, põe no plano o vértice que estava nele (até Merge Distance / 2) ou que o atravessou, como o Clipping nativo.
 Por quê: o usuário não quer o empty que o subpainel no Mirror nativo criava, e quer o modificador ao lado dos outros do add-on.
 Origem: usuário
-Não escolhido: subpainel "Angle" no Mirror nativo com empty oculto - substituído a pedido; Bisect deslizando os vértices até o plano - perde faces nos cantos; solver Float - erra o corte em alguns casos (F-018).
+Não escolhido: subpainel "Angle" no Mirror nativo com empty oculto - substituído a pedido; Bisect deslizando os vértices até o plano - perde faces nos cantos; solver Float - erra o corte em alguns casos (F-018); Clipping nativo - o transform do Blender só olha modificadores Mirror.
 
 ### D-005 Node groups versionados e atualizados ao abrir o arquivo
 Decisão: cada node group do add-on leva uma custom property com o número da versão; ao abrir o arquivo (load_post) ou ativar o add-on (timer), o grupo antigo é atualizado no lugar, e os valores dos modificadores são levados pelo nome do input (`RENAMED_INPUTS` para renomeados).
