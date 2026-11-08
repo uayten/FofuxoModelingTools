@@ -1,6 +1,6 @@
 # Decisões
 
-<!-- project-docs: só o que vale agora. Próximo ID: D-017 · Próximo fato: F-018 -->
+<!-- project-docs: só o que vale agora. Próximo ID: D-017 · Próximo fato: F-020 -->
 
 ## Decisões
 
@@ -20,11 +20,11 @@ Decisão: os operadores que adicionam modificadores ficam num submenu Fofuxo no 
 Por quê: o usuário não achou os itens no fim de Generate e recusou a aba no painel N.
 Origem: usuário
 
-### D-004 Mirror a 45° é um subpainel do Mirror nativo
-Decisão: subpainel "Angle" filho de `MOD_PT_Mirror`, com um botão de operador desenhado como checkbox; ligar cria um empty oculto, filho do objeto, girado 45° em Z, como Mirror Object.
-Por quê: o usuário quer a opção dentro do Mirror existente; modificadores não aceitam propriedades Python (F-002).
+### D-004 Mirror a 45° é um modificador Geometry Nodes próprio
+Decisão: modificador "Angle Mirror" no submenu Fofuxo, com X/Y/Z, Rotation (padrão 45° em Z), Bisect, Flip, Merge e Merge Distance; os planos passam pela origem do objeto. Bisect manda só as faces que cruzam o plano para um Mesh Boolean Exact contra uma caixa, e apaga as faces da caixa; Merge solda só os vértices a menos de Merge Distance / 2 do plano.
+Por quê: o usuário não quer o empty que o subpainel no Mirror nativo criava, e quer o modificador ao lado dos outros do add-on.
 Origem: usuário
-Não escolhido: operador com painel N - recusado; Geometry Nodes - perde clipping, merge e espelhamento de UV do Mirror nativo.
+Não escolhido: subpainel "Angle" no Mirror nativo com empty oculto - substituído a pedido; Bisect deslizando os vértices até o plano - perde faces nos cantos; solver Float - erra o corte em alguns casos (F-018).
 
 ### D-005 Node groups versionados e atualizados ao abrir o arquivo
 Decisão: cada node group do add-on leva uma custom property com o número da versão; ao abrir o arquivo (load_post) ou ativar o add-on (timer), o grupo antigo é atualizado no lugar, e os valores dos modificadores são levados pelo nome do input (`RENAMED_INPUTS` para renomeados).
@@ -152,7 +152,7 @@ Fonte: teste no Blender 5.2.2
 Verificado: 2026-10-25
 
 ### F-002 Modificadores não guardam propriedades Python
-Fato: `bpy.types.MirrorModifier.x = BoolProperty(...)` não registra nada (nem com get/set). Subpainel Python com `bl_parent_id = "MOD_PT_Mirror"` funciona e recebe o modificador em `self.custom_data`; ler `custom_data` no primeiro desenho de um subpainel criado depois do painel derruba o Blender, por isso o primeiro desenho é pulado.
+Fato: `bpy.types.MirrorModifier.x = BoolProperty(...)` não registra nada (nem com get/set). Subpainel Python com `bl_parent_id = "MOD_PT_Mirror"` funciona e recebe o modificador em `self.custom_data`; ler `custom_data` no primeiro desenho de um subpainel criado depois do painel derruba o Blender.
 Fonte: teste no Blender 5.2.2 e crash log (`Panel_custom_data_get`)
 Verificado: 2026-10-25
 
@@ -169,7 +169,7 @@ Verificado: 2026-10-25
 Afeta: D-010
 
 ### F-005 Nós que mudaram no Blender 5.2
-Fato: Set Curve Normal, Resample Curve e Transform Geometry têm "Mode" como socket de menu (`'Z Up'`, `'Length'`); o trapézio do Quadrilateral tem Offset padrão de 1 m; Curve to Mesh tem input Scale, e ligado nele o raio da curva é ignorado.
+Fato: Set Curve Normal, Resample Curve, Transform Geometry e Merge by Distance têm "Mode" como socket de menu (`'Z Up'`, `'Length'`); o trapézio do Quadrilateral tem Offset padrão de 1 m; Curve to Mesh tem input Scale, e ligado nele o raio da curva é ignorado.
 Fonte: teste no Blender 5.2.2
 Verificado: 2026-10-25
 
@@ -178,3 +178,15 @@ Fato: o X do perfil fica no plano e o Y na direção da normal, mas o lado do pl
 Fonte: teste no Blender 5.2.2
 Verificado: 2026-10-25
 Afeta: D-008
+
+### F-018 Mesh Boolean Float erra o corte de malha aberta
+Fato: num Difference contra uma caixa, para cortar faces abertas por um plano, o solver Float deixa vértice a mais ou faces erradas em alguns casos (Bisect em X e Y, cubo cortado); o Exact acerta todos, inclusive com vértices em cima do plano, mas é cerca de 10 vezes mais lento. O Exact divide quad não plano nos dois triângulos internos, e o corte ganha um vértice a mais em cada diagonal. Com o Float, o input Hole Tolerant some.
+Fonte: teste no Blender 5.2.3 comparando com o Mirror nativo com Bisect
+Verificado: 2026-11-05
+Afeta: D-004
+
+### F-019 Evaluate on Domain em Face lê Position no centro da face
+Fato: um campo de Position ligado direto num Evaluate on Domain em Face é avaliado no centro de cada face. Para saber se algum vértice da face está de um lado, avaliar antes em Point (outro Evaluate on Domain) e então a média em Face.
+Fonte: teste no Blender 5.2.3
+Verificado: 2026-11-05
+Afeta: D-004

@@ -6,6 +6,7 @@ menu, and Align to World in the edit-mesh context, Face and Edge menus."""
 import bpy
 
 from .align_world import FOFUXO_OT_align_to_world
+from .angle_mirror import FOFUXO_OT_angle_mirror_add
 from .arabesque import FOFUXO_OT_arabesque_add
 from .clip_2d import FOFUXO_OT_clip_2d_add
 from .merge_collection import FOFUXO_OT_merge_collection_add
@@ -24,6 +25,7 @@ class FOFUXO_MT_modifier_add(bpy.types.Menu):
 
     def draw(self, context):
         layout = self.layout
+        layout.operator(FOFUXO_OT_angle_mirror_add.bl_idname, icon='MOD_MIRROR')
         layout.operator(FOFUXO_OT_merge_collection_add.bl_idname, icon='OUTLINER_COLLECTION')
         layout.operator(FOFUXO_OT_spherical_bend_add.bl_idname, icon='SPHERECURVE')
         layout.operator(FOFUXO_OT_arabesque_add.bl_idname, icon='CURVE_BEZCURVE')

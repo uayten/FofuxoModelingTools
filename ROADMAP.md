@@ -1,8 +1,15 @@
 # Roadmap
 
-<!-- project-docs: só pendências; aprovado é apagado. Ordem = prioridade. Próximo ID: R-014 -->
+<!-- project-docs: só pendências; aprovado é apagado. Ordem = prioridade. Próximo ID: R-015 -->
 
 ## Em teste
+
+### R-014 Angle Mirror: modificador próprio, sem empty
+1. O painel do Mirror do Blender não tem mais o subpainel Angle. Mirrors antigos com o empty continuam funcionando como antes.
+2. Num mesh, Add Modifier > Fofuxo > Angle Mirror: o objeto espelha num plano a 45° em Z, sem criar empty.
+3. Mudar Rotation (por exemplo Z em 30°) e ligar Y e Z: espelha nos três planos girados, como o Mirror com um empty na mesma rotação.
+4. Com a malha cruzando o plano, ligar Bisect: some o que está atrás do plano e a face cortada fica com a borda no plano; Flip mantém o outro lado.
+5. Com Merge ligado, os vértices no plano ficam soldados com a cópia; desligar Merge deixa as duas cópias soltas.
 
 ### R-013 Align to World com arestas
 1. O botão agora se chama Align to World e aparece também no menu Edge (Ctrl+E).

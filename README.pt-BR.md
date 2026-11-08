@@ -4,8 +4,8 @@
 
 Add-on para o Blender com ferramentas que agilizam a modelagem e a exportação:
 
-- um checkbox **Angle** dentro do modificador Mirror, que faz ele espelhar num
-  plano inclinado a 45°, e não só nos planos X/Y/Z a 90° um do outro;
+- o modificador **Angle Mirror**, um Mirror com os planos girados (45° em Z
+  por padrão), sem precisar de um empty;
 - o modificador **Merge Collection**, que junta todos os objetos de uma
   collection numa malha só, pronta para exportar;
 - o modificador **Spherical Bend**, que curva uma malha plana numa abóbada,
@@ -44,12 +44,14 @@ blender --command extension build --source-dir fofuxo_modeling_tools
 
 ## Uso
 
-O checkbox **Angle** fica no fim do painel do modificador Mirror. Ao marcar,
-ele cria um empty oculto, filho do objeto, e o põe como *Mirror Object*: é esse
-empty que define o plano do espelho. A rotação dele aparece dentro do
-subpainel e pode ser mudada para outro ângulo. Desmarcar apaga o empty.
-
 Os modificadores novos ficam no submenu *Add Modifier > Fofuxo*.
+
+O **Angle Mirror** espelha como o Mirror do Blender, em X, depois Y, depois Z,
+mas os três planos passam pela origem do objeto girados por *Rotation*. Bisect,
+Flip e Merge funcionam como no Mirror; não há Clipping, e as UVs não são
+espelhadas. Com Bisect ligado, as faces que cruzam o plano são cortadas por um
+boolean, mais lento que o Mirror: numa esfera de 8 mil faces, cerca de 0,1 s
+por atualização, contra 5 ms sem Bisect.
 
 O **Merge Collection** é um modificador Geometry Nodes: escolha a collection no
 painel e a malha do objeto passa a conter cópias de todos os objetos dela
