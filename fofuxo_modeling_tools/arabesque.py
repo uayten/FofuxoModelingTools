@@ -2,18 +2,19 @@
 
 """Arabesque: Geometry Nodes modifier that turns an edge skeleton into a relief.
 
-Each run of edges becomes a poly spline swept with an open ridged profile: one
+Each run of edges becomes a poly spline swept with an open three-point
+profile: two base edges, Thickness apart, and a crest edge at Height. One
 profile ring per skeleton vertex, all quads, no caps and no back face, a cage
 meant for a Subdivision Surface placed after the modifier.
 
 Edges with both ends in the Stem Group vertex group form the main stem, which
 runs unbroken through junctions; the other edges are connected branches. At
 every junction the branches' rings are welded onto one anchor ring (the main
-stem's, when it passes there), so the mesh stays in one piece. In the Width
-Group vertex group, a weight above 0 overrides Width with weight x Max Group
-Width.
+stem's, when it passes there), so the mesh stays in one piece. In the
+Thickness Group vertex group, a weight above 0 overrides Thickness with
+weight x Max Group Thickness.
 
-Width and thickness are in world units: they are divided by the object's scale
+Thickness and Height are in world units: they are divided by the object's scale
 and the mesh is built in local space.
 
 Socket names are English; the add-on registers Brazilian Portuguese
@@ -30,9 +31,17 @@ GROUP_NAME = "Arabesque"
 # value is the version of the node setup: a group from an older version is
 # rebuilt in place, so modifiers already in the file pick up the changes.
 GROUP_KEY = "fofuxo_arabesque"
-GROUP_VERSION = 9
+GROUP_VERSION = 12
 # Inputs renamed between versions, so their values survive the rebuild.
-RENAMED_INPUTS = {"Main Stem": "Stem Group", "Group Width": "Max Group Width"}
+RENAMED_INPUTS = {
+    "Main Stem": "Stem Group",
+    # Version 10: the base spread is Thickness and the crest is Height.
+    "Width": "Thickness",
+    "Thickness": "Height",
+    "Width Group": "Thickness Group",
+    "Group Width": "Max Group Thickness",
+    "Max Group Width": "Max Group Thickness",
+}
 # Attributes that only live inside the node group.
 JUNCTION_ATTRIBUTE = "fofuxo_junction"
 MAIN_ATTRIBUTE = "fofuxo_main"
@@ -43,17 +52,17 @@ CENTER_ATTRIBUTE = "fofuxo_center"
 TANGENT_ATTRIBUTE = "fofuxo_tangent"
 TAPER_ATTRIBUTE = "fofuxo_taper"
 PROFILE_ATTRIBUTE = "fofuxo_profile_point"
+SKELETON_ATTRIBUTE = "fofuxo_skeleton"
 
-# Names Blender does not translate by itself ("Width", "Thickness",
+# Names Blender does not translate by itself ("Thickness", "Height",
 # "Direction" it does).
 TRANSLATIONS = {
     "pt_BR": {("*", english): portuguese for english, portuguese in (
         ("Main Stem", "Segmento Principal"),
         ("Connected Branches", "Extensões Conectadas"),
         ("Stem Group", "Grupo do Segmento"),
-        ("Width Group", "Grupo de Largura"),
-        ("Max Group Width", "Largura Máxima do Grupo"),
-        ("Crest", "Crista"),
+        ("Thickness Group", "Grupo de Espessura"),
+        ("Max Group Thickness", "Espessura Máxima do Grupo"),
         ("Connect to Stem", "Conectar ao Segmento"),
     )},
 }
@@ -256,19 +265,19 @@ def build_interface(interface):
     add_inputs(interface, stem, (
         ("Stem Group", 'NodeSocketString', "", None, None, None,
          "Vertex group of the main stem, which runs unbroken through junctions. Empty: every edge is stem"),
-        ("Width", 'NodeSocketFloat', 0.007, 0.0, 10.0, 'DISTANCE', "Width of the base, in world units"),
-        ("Thickness", 'NodeSocketFloat', 0.005, 0.0, 10.0, 'DISTANCE', "Height from the base to the top, in world units"),
-        ("Crest", 'NodeSocketFloat', 1.0, 0.0, 10.0, 'NONE',
-         "How far the sides close in: 0 is a rectangle, 0.5 a top half as wide as the base, "
-         "1 sides meeting in a crest, above 1 a taller crest"),
+        ("Thickness", 'NodeSocketFloat', 0.007, 0.0, 10.0, 'DISTANCE',
+         "Distance between the two outer edges of the base, in world units"),
+        ("Height", 'NodeSocketFloat', 0.005, 0.0, 10.0, 'DISTANCE',
+         "Height of the middle edge above the base, in world units"),
     ))
 
     branches = interface.new_panel("Connected Branches")
     add_inputs(interface, branches, (
         ("Connect to Stem", 'NodeSocketBool', True, None, None, None, "Weld the branches onto the stem where they meet"),
-        ("Width Group", 'NodeSocketString', "", None, None, None,
-         "Vertex group that overrides Width: a vertex with weight above 0 gets weight x Max Group Width"),
-        ("Max Group Width", 'NodeSocketFloat', 0.014, 0.0, 10.0, 'DISTANCE', "Width of the base where the Width Group weight is 1, in world units"),
+        ("Thickness Group", 'NodeSocketString', "", None, None, None,
+         "Vertex group that overrides Thickness: a vertex with weight above 0 gets weight x Max Group Thickness"),
+        ("Max Group Thickness", 'NodeSocketFloat', 0.014, 0.0, 10.0, 'DISTANCE',
+         "Thickness where the Thickness Group weight is 1, in world units"),
     ))
 
     interface.new_socket("Geometry", in_out='OUTPUT', socket_type='NodeSocketGeometry')
@@ -303,13 +312,13 @@ def build_group(group):
     # Without a stem group every vertex is stem.
     on_stem = b.switch('BOOLEAN', (-1600, 300), stem_group.outputs["Exists"], True, stem_group.outputs["Attribute"])
     skeleton = b.store((-1520, 0), skeleton, MAIN_ATTRIBUTE, on_stem, 'BOOLEAN')
-    # Width Group overrides Width with weight x Max Group Width. A vertex
+    # Thickness Group overrides Thickness with weight x Max Group Thickness. A vertex
     # outside the group reads weight 0, the same as weight 0 inside it, so
     # only weights above 0 override.
-    width_weight = b.attribute((-1800, 500), gi["Width Group"], 'FLOAT')
-    group_width = b.math('MULTIPLY', (-1700, 600), width_weight, gi["Max Group Width"])
+    width_weight = b.attribute((-1800, 500), gi["Thickness Group"], 'FLOAT')
+    group_width = b.math('MULTIPLY', (-1700, 600), width_weight, gi["Max Group Thickness"])
     in_group = b.compare('FLOAT', 'GREATER_THAN', (-1700, 450), width_weight, 0.0)
-    point_width = b.switch('FLOAT', (-1550, 500), in_group, gi["Width"], group_width)
+    point_width = b.switch('FLOAT', (-1550, 500), in_group, gi["Thickness"], group_width)
     skeleton = b.store((-1480, 0), skeleton, WIDTH_ATTRIBUTE, point_width, 'FLOAT')
 
     # Main stem edges (both ends on it) become their own splines, so the stem
@@ -331,7 +340,7 @@ def build_group(group):
     b.link(branch_curves.outputs["Curve"], all_curves.inputs["Geometry"])
     b.link(stem_marked, all_curves.inputs["Geometry"])
 
-    # The mesh is built in the object's local space; Width and Thickness are
+    # The mesh is built in the object's local space; Thickness and Height are
     # in world units, so divide them by the object's scale, measured as the
     # world length of each local axis. (Separate Transform cannot decompose
     # the matrix of a mirrored object and returns a scale of 1 for it.)
@@ -346,16 +355,16 @@ def build_group(group):
     plane_scale = b.math('MULTIPLY', (-800, -1300), b.math('ADD', (-900, -1300), axis_sizes[0], axis_sizes[1]), 0.5)
     plane_scale = b.math('MAXIMUM', (-700, -1300), plane_scale, 0.000001)
     up_scale = b.math('MAXIMUM', (-700, -1450), axis_sizes[2], 0.000001)
-    local_width = b.math('DIVIDE', (-600, -1300), gi["Width"], plane_scale, label="Width in local units")
-    local_thickness = b.math('DIVIDE', (-600, -1450), gi["Thickness"], up_scale, label="Thickness in local units")
+    local_width = b.math('DIVIDE', (-600, -1300), gi["Thickness"], plane_scale, label="Thickness in local units")
+    local_height = b.math('DIVIDE', (-600, -1450), gi["Height"], up_scale, label="Height in local units")
 
     # Poly splines: one profile ring per skeleton vertex.
     normal = b.node('GeometryNodeSetCurveNormal', (-400, 0))
     b.connect(normal, {"Curve": all_curves.outputs["Geometry"], "Mode": 'Z Up'})
 
-    # The profile is built at Width: scale it to each point's own width.
+    # The profile is built at Thickness: scale it to each point's own.
     point_width = b.attribute((600, -300), WIDTH_ATTRIBUTE, 'FLOAT')
-    safe_width = b.math('MAXIMUM', (600, -500), gi["Width"], 0.000001)
+    safe_width = b.math('MAXIMUM', (600, -500), gi["Thickness"], 0.000001)
     taper = b.math('DIVIDE', (800, -300), point_width, safe_width)
     curves = b.store((1000, 0), normal.outputs["Curve"], TAPER_ATTRIBUTE, taper, 'FLOAT')
     curve_of_point = b.node('GeometryNodeCurveOfPoint', (1000, 200))
@@ -367,7 +376,7 @@ def build_group(group):
     curves = b.store((1200, 0), curves, TANGENT_ATTRIBUTE, tangent.outputs["Tangent"], 'FLOAT_VECTOR')
 
     # Open profile, no caps: every face is a quad and the mesh stays open.
-    profile = build_profile(b, local_width, local_thickness, gi["Crest"])
+    profile = build_profile(b, local_width, local_height)
     curve_to_mesh = b.node('GeometryNodeCurveToMesh', (1400, 0))
     b.connect(curve_to_mesh, {"Curve": curves, "Profile Curve": profile, "Scale": taper, "Fill Caps": False})
 
@@ -383,10 +392,10 @@ def build_group(group):
     separate = b.node('ShaderNodeSeparateXYZ', (1800, -500))
     b.connect(separate, {"Vector": position.outputs["Position"]})
     height = b.math('SUBTRACT', (1800, -700), separate.outputs["Z"], plane.outputs["Mean"])
-    # Wider than Width: keep the height at Thickness. Narrower: let the
-    # height shrink with the width, so a ring near zero width is a point.
+    # Thicker than Thickness: keep the height at Height. Thinner: let the
+    # height shrink with the thickness, so a ring near zero is a point.
     safe_taper = b.math('MAXIMUM', (1800, -900), taper_attribute, 1.0)
-    relief = b.math('DIVIDE', (2000, -900), 1.0, safe_taper, label="undo the height scaling above Width")
+    relief = b.math('DIVIDE', (2000, -900), 1.0, safe_taper, label="undo the height scaling above Thickness")
     # Which side of the plane Curve to Mesh put the profile on varies with
     # each spline's direction: take the distance from the plane and send
     # every point to the side Direction asks for.
@@ -414,8 +423,37 @@ def build_group(group):
     welded = build_weld(b, flip.outputs["Mesh"], local_width)
     mesh = b.switch('GEOMETRY', (4600, 0), gi["Connect to Stem"], flip.outputs["Mesh"], welded)
 
-    remove_attributes = b.node('GeometryNodeRemoveAttribute', (5000, 200))
-    b.connect(remove_attributes, {"Geometry": mesh, "Pattern Mode": 'Wildcard', "Name": "fofuxo_*"})
+    # The crest edges (both ends on the middle profile point) get a full
+    # crease, so a Subdivision Surface keeps the top sharp.
+    profile_point = b.attribute((4200, -400), PROFILE_ATTRIBUTE, 'INT')
+    edge_ends = b.node('GeometryNodeInputMeshEdgeVertices', (4200, -600))
+    crest_ends = []
+    for row, end in enumerate(("Vertex Index 1", "Vertex Index 2")):
+        at_end = b.node('GeometryNodeFieldAtIndex', (4400, -400 - 200 * row), domain='POINT', data_type='INT')
+        b.connect(at_end, {"Index": edge_ends.outputs[end], "Value": profile_point})
+        crest_ends.append(b.compare('INT', 'EQUAL', (4600, -400 - 200 * row), at_end.outputs["Value"], 1))
+    on_crest = b.boolean('AND', (4800, -500), *crest_ends)
+    crease = b.switch('FLOAT', (4900, -500), on_crest, 0.0, 1.0)
+    mesh = b.store((4700, 0), mesh, "crease_edge", crease, 'FLOAT', domain='EDGE')
+
+    # Mesh to Curve drops the skeleton's materials. Join the skeleton, which
+    # brings its material list, then delete its vertices: the relief keeps
+    # the list. (An emptied skeleton would not do: Join skips empty meshes.)
+    # The relief, having no materials, adds an empty slot after the
+    # skeleton's (the last link comes first in the joined list): move its
+    # faces to slot 0, the object's first material.
+    tagged = b.store((4600, 400), gi["Geometry"], SKELETON_ATTRIBUTE, True, 'BOOLEAN')
+    with_skeleton = b.node('GeometryNodeJoinGeometry', (4800, 200))
+    b.link(mesh, with_skeleton.inputs["Geometry"])
+    b.link(tagged, with_skeleton.inputs["Geometry"])
+    relief_only = b.node('GeometryNodeDeleteGeometry', (4900, 200), domain='POINT')
+    b.connect(relief_only, {"Geometry": with_skeleton.outputs["Geometry"],
+                            "Selection": b.attribute((4800, 400), SKELETON_ATTRIBUTE, 'BOOLEAN')})
+    with_materials = b.node('GeometryNodeSetMaterialIndex', (5000, 400))
+    b.connect(with_materials, {"Geometry": relief_only.outputs["Geometry"], "Material Index": 0})
+
+    remove_attributes = b.node('GeometryNodeRemoveAttribute', (5100, 200))
+    b.connect(remove_attributes, {"Geometry": with_materials.outputs["Geometry"], "Pattern Mode": 'Wildcard', "Name": "fofuxo_*"})
     b.link(remove_attributes.outputs["Geometry"], group_output.inputs["Geometry"])
 
 
@@ -447,7 +485,7 @@ def build_weld(b, mesh, local_width):
     # splines (offset 20), lowest spline index first. Crest points only.
     not_stem = b.boolean('NOT', (x + 400, y - 300), stem)
     class_offset = b.math('MULTIPLY_ADD', (x + 400, y - 200), b.switch('FLOAT', (x + 300, y - 300), not_stem, 0.0, 1.0), 20.0, spline_offset)
-    crests = b.separate((x + 400, y - 500), rings, b.compare('INT', 'EQUAL', (x + 300, y - 500), profile_point, 2))
+    crests = b.separate((x + 400, y - 500), rings, b.compare('INT', 'EQUAL', (x + 300, y - 500), profile_point, 1))
     anchor_keys = b.node('GeometryNodeSetPosition', (x + 600, y - 500))
     b.connect(anchor_keys, {"Geometry": crests,
                             "Position": b.vector_math('ADD', (x + 500, y - 600), junction_key, b.vector((x + 400, y - 700), z=class_offset))})
@@ -458,14 +496,14 @@ def build_weld(b, mesh, local_width):
     # A ring running against the anchor has its profile mirrored.
     same_way = b.compare('FLOAT', 'GREATER_EQUAL', (x + 1200, y - 650),
                          b.vector_math('DOT_PRODUCT', (x + 1100, y - 650), tangent, anchor_tangent), 0.0)
-    mirrored_point = b.math('SUBTRACT', (x + 1200, y - 800), 4.0, profile_point)
+    mirrored_point = b.math('SUBTRACT', (x + 1200, y - 800), 2.0, profile_point)
     matching = b.switch('INT', (x + 1400, y - 700), same_way, mirrored_point, profile_point)
 
     # For each profile point, where the anchor ring has it.
     anchor_key = b.vector_math('ADD', (x + 1200, y - 300), junction_key,
                                b.vector((x + 1100, y - 300), z=b.math('MULTIPLY', (x + 1000, y - 300), anchor, 0.01)))
     targets = []
-    for i in range(5):
+    for i in range(3):
         row = y - 1100 - 200 * i
         ring_points = b.separate((x + 400, row), rings, b.compare('INT', 'EQUAL', (x + 300, row), profile_point, i))
         keyed = b.node('GeometryNodeSetPosition', (x + 600, row))
@@ -474,55 +512,39 @@ def build_weld(b, mesh, local_width):
         found = b.nearest((x + 800, row), keyed.outputs["Geometry"], anchor_key)
         targets.append(b.sample_index('FLOAT_VECTOR', (x + 1000, row), ring_points, position, found))
     target = b.node('GeometryNodeIndexSwitch', (x + 1600, y - 1100), data_type='VECTOR')
-    for _ in range(3):
-        target.index_switch_items.new()
+    target.index_switch_items.new()
     b.connect(target, {"Index": matching, **{i + 1: socket for i, socket in enumerate(targets)}})
 
     other_spline = b.compare('INT', 'NOT_EQUAL', (x + 1400, y - 400), spline, anchor)
     move = b.node('GeometryNodeSetPosition', (x + 1800, y - 600))
     b.connect(move, {"Geometry": mesh, "Selection": b.boolean('AND', (x + 1600, y - 400), junction, other_spline),
                      "Position": target.outputs[0]})
-    # Only junction rings merge: a ring collapsed to a point (Width Group
+    # Only junction rings merge: a ring collapsed to a point (Thickness Group
     # weight near 0) keeps its vertices, so its faces stay quads.
     merge = b.node('GeometryNodeMergeByDistance', (x + 2000, y - 600))
     b.connect(merge, {"Geometry": move.outputs["Geometry"], "Selection": junction, "Distance": 0.00001})
     return merge.outputs["Geometry"]
 
 
-def build_profile(b, width, thickness, crest):
-    """Open five-point profile from one base corner over the crest to the
-    other: base corners on the plane, two shoulders and the crest. Profile X
-    lies in the skeleton plane and Y points away from it (curve normals are
-    Z Up). Each point stores its index, to match rings when welding."""
+def build_profile(b, width, height):
+    """Open three-point profile: a base edge on each side, width apart on the
+    plane, and the middle edge at height. Profile X lies in the skeleton plane
+    and Y points away from it (curve normals are Z Up). Each point stores its
+    index, to match rings when welding."""
     half = b.math('MULTIPLY', (200, 900), width, 0.5)
-    quarter = b.math('MULTIPLY', (200, 1100), width, 0.25)
-    closing = b.math('MINIMUM', (200, 1300), crest, 1.0)
-    crest_height = b.math('MULTIPLY', (400, 1300), thickness, b.math('MAXIMUM', (200, 1500), crest, 1.0))
-
-    # Crest below 1: flat top at Thickness, shoulders closing in with Crest.
-    flat_x = b.math('MULTIPLY', (400, 900), half, b.math('SUBTRACT', (400, 1100), 1.0, closing))
-    # Crest from 1: a ridge; shoulders at the middle of the sloped sides.
-    ridge_y = b.math('MULTIPLY', (600, 1500), crest_height, 0.5)
-    flat_top = b.compare('FLOAT', 'LESS_THAN', (600, 1700), crest, 1.0)
-    shoulder_x = b.switch('FLOAT', (800, 1000), flat_top, quarter, flat_x)
-    shoulder_y = b.switch('FLOAT', (800, 1200), flat_top, ridge_y, thickness)
-    minus_half = b.math('MULTIPLY', (800, 800), half, -1.0)
-    minus_shoulder_x = b.math('MULTIPLY', (1000, 1000), shoulder_x, -1.0)
+    minus_half = b.math('MULTIPLY', (400, 800), half, -1.0)
 
     corners = b.node('GeometryNodeIndexSwitch', (1200, 1000), data_type='VECTOR')
-    for _ in range(3):
-        corners.index_switch_items.new()
+    corners.index_switch_items.new()
     index = b.node('GeometryNodeInputIndex', (1000, 1300))
     b.connect(corners, {
         "Index": index.outputs["Index"],
         1: b.vector((1000, 1500), minus_half, 0.0),
-        2: b.vector((1000, 1650), minus_shoulder_x, shoulder_y),
-        3: b.vector((1000, 1800), 0.0, crest_height),
-        4: b.vector((1000, 1950), shoulder_x, shoulder_y),
-        5: b.vector((1000, 2100), half, 0.0),
+        2: b.vector((1000, 1650), 0.0, height),
+        3: b.vector((1000, 1800), half, 0.0),
     })
     points = b.node('GeometryNodePoints', (1400, 1000))
-    b.connect(points, {"Count": 5, "Position": corners.outputs[0]})
+    b.connect(points, {"Count": 3, "Position": corners.outputs[0]})
     numbered = b.store((1500, 1000), points.outputs["Points"], PROFILE_ATTRIBUTE, index.outputs["Index"], 'INT')
     points_to_curves = b.node('GeometryNodePointsToCurves', (1600, 1000))
     b.connect(points_to_curves, {"Points": numbered})

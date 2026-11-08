@@ -1,8 +1,16 @@
 # Roadmap
 
-<!-- project-docs: só pendências; aprovado é apagado. Ordem = prioridade. Próximo ID: R-015 -->
+<!-- project-docs: só pendências; aprovado é apagado. Ordem = prioridade. Próximo ID: R-016 -->
 
 ## Em teste
+
+### R-015 Arabesque com perfil de 3 arestas
+1. Abrir um arquivo com Arabesque: o modificador mostra Thickness e Height (Espessura e Altura em português), sem Crest, com os valores de antes (Width virou Thickness, Thickness virou Height).
+2. O relevo tem três arestas por anel: as duas de fora no plano, a Thickness de distância, e a do meio na Height.
+3. Thickness Group e Max Group Thickness continuam afinando a ponta pelos pesos, com o nome do grupo mantido.
+4. Nas junções a malha continua inteira e só de quads.
+5. O material do objeto (o primeiro slot) aparece no arabesco, também com o Subdivision depois.
+6. Com o Subdivision depois, a crista do topo continua viva (Mean Crease 1 nas arestas do topo) e as laterais arredondam.
 
 ### R-014 Angle Mirror: modificador próprio, sem empty
 1. O painel do Mirror do Blender não tem mais o subpainel Angle. Mirrors antigos com o empty continuam funcionando como antes.

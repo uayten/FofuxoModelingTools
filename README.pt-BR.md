@@ -73,9 +73,10 @@ arco; com *Use Floor* ligado, ela continua indo até o piso.
 O **Arabesque** lê só as arestas da malha: desenhe o esqueleto com vértices e
 arestas num plano XY do objeto. Cada vértice do esqueleto vira um anel de uma
 malha low-poly em relevo, só de quads e aberta (sem tampas nem face de trás).
-*Direction* escolhe o lado do plano de onde o relevo sai; *Crest* fecha as
-laterais (1 forma uma crista; acima de 1, uma crista mais alta). Largura e
-espessura são em unidades do mundo, mesmo com o objeto escalado. Com a
+O perfil tem três arestas: as duas de fora, no plano, dão a espessura
+(*Thickness*), e a do meio, a altura (*Height*). *Direction* escolhe o lado do
+plano de onde o relevo sai. Espessura e altura são em unidades do mundo, mesmo
+com o objeto escalado. Com a
 interface do Blender em português, as opções aparecem traduzidas.
 
 Os campos de grupo recebem o nome de um vertex group, digitado:
@@ -84,16 +85,18 @@ Os campos de grupo recebem o nome de um vertex group, digitado:
   arestas entre eles formam uma faixa contínua, que atravessa as junções sem
   cortes; as outras arestas viram extensões conectadas a ela. Sem grupo, toda
   aresta é segmento principal.
-- *Width Group* (painel *Connected Branches*): sobrescreve a largura padrão.
-  Um vértice com peso acima de 0 fica com peso × *Max Group Width*; a largura
-  se ajusta pintando os pesos. Abaixo da largura padrão, a altura diminui
+- *Thickness Group* (painel *Connected Branches*): sobrescreve a espessura
+  padrão. Um vértice com peso acima de 0 fica com peso × *Max Group
+  Thickness*; a espessura se ajusta pintando os pesos. Abaixo da espessura
+  padrão, a altura diminui
   junto, então um peso mínimo (0,001) faz da ponta um ponto. Peso 0 conta como
   fora do grupo, porque o Geometry Nodes não diferencia os dois.
 
 Em cada junção, as extensões são soldadas ao anel do segmento principal (ou,
 sem ele, ao de uma das extensões), então a malha sai inteira. *Connect to
 Stem* desliga essa solda. Para arredondar, ponha um Subdivision Surface depois
-do modificador.
+do modificador: as arestas do topo saem com Mean Crease 1, então a crista
+continua viva e só as laterais arredondam.
 
 O **Offset 2D** põe o contorno logo atrás da forma (no -Z local do objeto),
 então ele aparece como borda vista de cima. Com um Subdivision Surface depois

@@ -1,6 +1,6 @@
 # Decisões
 
-<!-- project-docs: só o que vale agora. Próximo ID: D-017 · Próximo fato: F-020 -->
+<!-- project-docs: só o que vale agora. Próximo ID: D-017 · Próximo fato: F-021 -->
 
 ## Decisões
 
@@ -44,9 +44,9 @@ Por quê: o Flatten fazia um arco de dois raios, não o achatamento que o usuár
 Origem: usuário (Dome Height, 700); topo fixo no achatamento: escolha da IA, ainda sem resposta do usuário
 
 ### D-008 Arabesque: gaiola aberta só de quads, um anel por vértice
-Decisão: cada vértice do esqueleto vira um anel do perfil (5 pontos, crista com Crest); sem suavização, sem tampas, sem face de trás, sem Boolean, sem crease nem bevel; Subdivision fica fora, por conta do usuário.
+Decisão: cada vértice do esqueleto vira um anel do perfil de 3 pontos: os dois de fora no plano, a Thickness de distância, e o do meio na Height; sem suavização, sem tampas, sem face de trás, sem Boolean, sem bevel; as arestas do topo (do ponto do meio) saem sempre com Mean Crease 1, e as outras sem crease; Subdivision fica fora, por conta do usuário.
 Por quê: o usuário põe o Subdivision antes ou depois; triângulos e malha fechada quebravam o Subdivision.
-Origem: usuário
+Origem: usuário (crease no topo pedido em 2026-11-08)
 Não escolhido: Catmull-Rom reamostrado - parecia subdivisão; Mesh Boolean Union - triângulos e malha fechada.
 
 ### D-009 Arabesque: grupos por nome digitado e solda nas junções
@@ -56,7 +56,7 @@ Origem: usuário (segmento marcado, conectar); texto e âncora: sugestão da IA 
 Afeta: arabesque.py (`build_weld`)
 
 ### D-010 Arabesque: Grupo de Largura sobrescreve a largura
-Decisão: peso acima de 0 dá largura = peso × Max Group Width; peso 0 (ou fora do grupo) usa Width. Abaixo de Width a altura cai junto (peso mínimo vira ponto); acima, fica em Thickness. Painéis: Main Stem (Stem Group, Width, Thickness, Crest) e Connected Branches (Connect to Stem, Width Group, Max Group Width).
+Decisão: peso acima de 0 dá espessura = peso × Max Group Thickness; peso 0 (ou fora do grupo) usa Thickness. Abaixo de Thickness a altura cai junto (peso mínimo vira ponto); acima, fica em Height. Painéis: Main Stem (Stem Group, Thickness, Height) e Connected Branches (Connect to Stem, Thickness Group, Max Group Thickness).
 Por quê: o usuário quer controlar a largura pintando pesos, como weight paint de bones.
 Origem: usuário
 Não escolhido: afinamento automático das pontas e folhas por ângulo - removidos pelo usuário.
@@ -190,3 +190,9 @@ Fato: um campo de Position ligado direto num Evaluate on Domain em Face é avali
 Fonte: teste no Blender 5.2.3
 Verificado: 2026-11-05
 Afeta: D-004
+
+### F-020 Mesh to Curve perde os materiais; Join cria slot vazio
+Fato: a malha que sai de Mesh to Curve + Curve to Mesh não tem lista de materiais, e o objeto renderiza sem material. Join Geometry pula malha vazia (esqueleto com tudo apagado não traz a lista). Uma malha sem materiais entra no Join como um slot vazio (None), e o último link do multi-input vem primeiro na lista. No Arabesque: Join (relevo, esqueleto), apagar os vértices do esqueleto e Set Material Index 0.
+Fonte: teste no Blender 5.2.3 com o Loja.blend
+Verificado: 2026-11-08
+Afeta: arabesque.py
