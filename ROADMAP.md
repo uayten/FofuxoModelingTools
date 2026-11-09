@@ -26,6 +26,7 @@
 2. Em modo de seleção de aresta, selecionar uma aresta que deveria ficar reta e rodar: a malha gira e a aresta fica ao longo do eixo do mundo mais próximo.
 3. Selecionar outra aresta, a 90° da primeira, e rodar de novo: o objeto fica todo alinhado.
 4. Em modo vértice, selecionar só os dois vértices de uma aresta: funciona como aresta. Com uma face selecionada, continua alinhando pela face.
+5. No menu do botão direito, Align to World fica logo depois dos itens do Blender, acima do Quick Origin e de outros add-ons.
 
 ### R-009 Clip 2D segue o Z do Target
 1. No Logo em 3D.blend, com um plane com Clip 2D e Target no Rosto: o recorte aparece logo na frente do Rosto, mesmo com o plane em outro lugar da pilha do 2D Layers.

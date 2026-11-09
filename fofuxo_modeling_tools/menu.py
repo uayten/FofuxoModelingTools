@@ -45,7 +45,7 @@ def draw_align_world(self, context):
     layout.operator(FOFUXO_OT_align_to_world.bl_idname, icon='ORIENTATION_GLOBAL')
 
 
-# Menu each draw function is appended to.
+# Menu each draw function is added to.
 MENU_ENTRIES = (
     ("OBJECT_MT_modifier_add", draw_modifier_menu),
     ("VIEW3D_MT_edit_mesh_context_menu", draw_align_world),
@@ -62,6 +62,15 @@ def remove_stale_entries(menu, draw_func):
             menu.remove(draw)
 
 
+def add_after_builtin(menu, draw_func):
+    """Add draw_func right after the menu's own items, ahead of what other
+    add-ons appended: legacy add-ons load before extensions, so a plain
+    append would put this entry below theirs."""
+    draw_funcs = menu._dyn_ui_initialize()
+    builtin = [i for i, draw in enumerate(draw_funcs) if getattr(draw, "__module__", "").startswith("bl_ui")]
+    draw_funcs.insert(builtin[-1] + 1 if builtin else len(draw_funcs), draw_func)
+
+
 classes = (FOFUXO_MT_modifier_add,)
 
 
@@ -71,7 +80,10 @@ def register():
     for menu_name, draw_func in MENU_ENTRIES:
         menu = getattr(bpy.types, menu_name)
         remove_stale_entries(menu, draw_func)
-        menu.append(draw_func)
+        if draw_func is draw_align_world:
+            add_after_builtin(menu, draw_func)
+        else:
+            menu.append(draw_func)
 
 
 def unregister():
