@@ -1,6 +1,6 @@
 # Decisões
 
-<!-- project-docs: só o que vale agora. Próximo ID: D-017 · Próximo fato: F-021 -->
+<!-- project-docs: só o que vale agora. Próximo ID: D-018 · Próximo fato: F-021 -->
 
 ## Decisões
 
@@ -93,6 +93,12 @@ Decisão: um Data Transfer comum (Vertex Groups, Nearest Face Interpolated, todo
 Por quê: o problema do usuário é a axila e a virilha, onde a roupa grossa fica mais perto do membro errado; ele quer ver e esculpir o encaixe e reaproveitar o modificador, em vez de duplicá-lo antes de aplicar.
 Origem: usuário (modificador, botões dos shape keys, aplicar e desativar); Shrink to Source: sugestão da IA aceita
 Não escolhido: cage do corpo inflada com distância pintada (estilo Marmoset) - no teste mudou menos de 1% dos vértices: inflar ao longo da normal não muda o ponto mais próximo nas partes arredondadas, e na axila funde braço e tronco. Operadores soltos que encolhem, transferem e apagam o shape key - o usuário quer o shape key guardado e o modificador visível. Limite: no colete, o painel lateral encosta na pele da axila, que já tem peso do braço no próprio corpo; o Shrink to Source não resolve, só esculpir.
+
+### D-017 Circle: um vértice parado por loop e colunas pelas arestas
+Decisão: o Circle (`circle.py`) faz de cada loop fechado de arestas selecionadas um círculo no plano dele, com um vértice parado por loop: o vértice ativo no loop dele; nos loops ligados por uma aresta a um loop já resolvido, o vértice na outra ponta dessa aresta (a coluna); num loop que nenhuma aresta alcança, o vértice que aponta do centro para o mesmo lado que o primeiro. Sem vértice ativo (modo aresta), o primeiro é o mais perto do X local 0, de frente (menor Y) no empate, no loop da aresta ativa se houver. Centro: o centróide de área do loop levado ao plano que passa pelo vértice parado; raio: a distância até ele, então cada loop fica com o próprio tamanho. Regular (padrão) espaça por igual a partir do vértice parado na ordem do loop; desligado, cada vértice mantém o ângulo. Numa seleção em grade (loops vizinhos em modo vértice selecionam as arestas entre eles), o loop é o caminho fechado que segue reto em cada vértice: a próxima aresta é a que não divide quad com a atual, o que também atravessa a borda de uma tampa n-gon.
+Por quê: no Circle do LoopTools o centro é o círculo que melhor se ajusta, o que tira do lugar o vértice do meio do modelo, e o espaçamento começa num vértice qualquer de cada loop, então os loops de um cilindro saem girados uns em relação aos outros.
+Origem: usuário (vértice ativo parado, loops encaixados, raio próprio, vértice do meio); colunas pelas arestas, centro e modo aresta: sugestão da IA
+Não escolhido: círculo de melhor ajuste com o vértice só projetado (move o vértice); raio médio do loop com o centro puxado até o vértice parado (desloca o círculo para o lado do vértice num loop irregular).
 
 ## Fatos verificados
 

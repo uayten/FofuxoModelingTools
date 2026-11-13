@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """Fofuxo entries in Blender's menus: a submenu at the end of the Add Modifier
-menu, and Align to World in the edit-mesh context, Face and Edge menus."""
+menu, Align to World in the edit-mesh context, Face and Edge menus, and Circle
+in the edit-mesh context and Edge menus."""
 
 import bpy
 
 from .align_world import FOFUXO_OT_align_to_world
 from .angle_mirror import FOFUXO_OT_angle_mirror_add
 from .arabesque import FOFUXO_OT_arabesque_add
+from .circle import FOFUXO_OT_circle
 from .clip_2d import FOFUXO_OT_clip_2d_add
 from .merge_collection import FOFUXO_OT_merge_collection_add
 from .offset_2d import FOFUXO_OT_offset_2d_add
@@ -45,20 +47,26 @@ def draw_align_world(self, context):
     layout.operator(FOFUXO_OT_align_to_world.bl_idname, icon='ORIENTATION_GLOBAL')
 
 
+def draw_align_world_and_circle(self, context):
+    draw_align_world(self, context)
+    self.layout.operator(FOFUXO_OT_circle.bl_idname, icon='MESH_CIRCLE')
+
+
 # Menu each draw function is added to.
 MENU_ENTRIES = (
     ("OBJECT_MT_modifier_add", draw_modifier_menu),
-    ("VIEW3D_MT_edit_mesh_context_menu", draw_align_world),
+    ("VIEW3D_MT_edit_mesh_context_menu", draw_align_world_and_circle),
     ("VIEW3D_MT_edit_mesh_faces", draw_align_world),
-    ("VIEW3D_MT_edit_mesh_edges", draw_align_world),
+    ("VIEW3D_MT_edit_mesh_edges", draw_align_world_and_circle),
 )
 
 
-def remove_stale_entries(menu, draw_func):
-    """Drop an entry left by another copy of this module: reinstalling the
-    add-on in a running Blender can leave one, which doubles the entry."""
+def remove_stale_entries(menu):
+    """Drop the entries left by another copy of this module: reinstalling the
+    add-on in a running Blender can leave them, which doubles an entry or keeps
+    one an older version drew with a function of another name."""
     for draw in list(getattr(menu.draw, "_draw_funcs", ())):
-        if draw.__name__ == draw_func.__name__ and draw.__module__.endswith(MODULE_SUFFIX):
+        if getattr(draw, "__module__", "").endswith(MODULE_SUFFIX):
             menu.remove(draw)
 
 
@@ -79,8 +87,8 @@ def register():
         bpy.utils.register_class(cls)
     for menu_name, draw_func in MENU_ENTRIES:
         menu = getattr(bpy.types, menu_name)
-        remove_stale_entries(menu, draw_func)
-        if draw_func is draw_align_world:
+        remove_stale_entries(menu)
+        if draw_func is not draw_modifier_menu:
             add_after_builtin(menu, draw_func)
         else:
             menu.append(draw_func)

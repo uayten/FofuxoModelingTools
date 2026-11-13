@@ -1,8 +1,16 @@
 # Roadmap
 
-<!-- project-docs: só pendências; aprovado é apagado. Ordem = prioridade. Próximo ID: R-016 -->
+<!-- project-docs: só pendências; aprovado é apagado. Ordem = prioridade. Próximo ID: R-017 -->
 
 ## Em teste
+
+### R-016 Circle com vértice fixo
+1. Num cilindro com vários loops cortados, selecionar os loops com Alt+Shift+clique, Shift+clicar por último num vértice de um deles e escolher Circle no menu do botão direito: o vértice clicado não sai do lugar, cada loop vira um círculo do tamanho dele e os círculos se encaixam, com as colunas de vértices no mesmo lugar.
+2. Fazer o mesmo com o último vértice no meio do modelo (X 0, visto em View > Sidebar, aba Item): depois do Circle ele continua exatamente em X 0, e os vértices da mesma coluna nos outros loops também.
+3. Em modo aresta, selecionar os loops com Alt+Shift+clique e usar o Circle: fica parado o vértice mais perto do meio do modelo (X 0) no último loop clicado. Dizer se essa escolha serve.
+4. Em modo vértice, com o cilindro todo selecionado (inclusive as tampas): todos os loops viram círculos, sem mexer nas tampas além da borda.
+5. No painel Adjust Last Operation, desligar Regular: os vértices ficam no ângulo em que estavam em vez de igualmente espaçados.
+6. O Circle também aparece no menu Edge, abaixo do Align to World.
 
 ### R-015 Arabesque com perfil de 3 arestas
 1. Abrir um arquivo com Arabesque: o modificador mostra Thickness e Height (Espessura e Altura em português), sem Crest, com os valores de antes (Width virou Thickness, Thickness virou Height).
