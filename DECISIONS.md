@@ -1,6 +1,6 @@
 # Decisões
 
-<!-- project-docs: só o que vale agora. Próximo ID: D-019 · Próximo fato: F-022 -->
+<!-- project-docs: só o que vale agora. Próximo ID: D-020 · Próximo fato: F-022 -->
 
 ## Decisões
 
@@ -99,6 +99,11 @@ Decisão: o Circle (`circle.py`) faz de cada loop fechado de arestas selecionada
 Por quê: no Circle do LoopTools o centro é o círculo que melhor se ajusta, o que tira do lugar o vértice do meio do modelo, e o espaçamento começa num vértice qualquer de cada loop, então os loops de um cilindro saem girados uns em relação aos outros.
 Origem: usuário (vértice ativo parado, loops encaixados, raio próprio, vértice do meio); colunas pelas arestas, centro e modo aresta: sugestão da IA
 Não escolhido: círculo de melhor ajuste com o vértice só projetado (move o vértice); raio médio do loop com o centro puxado até o vértice parado (desloca o círculo para o lado do vértice num loop irregular).
+
+### D-019 Circle em cadeia aberta fechada pelos mirrors
+Decisão: o Circle aceita uma cadeia aberta de arestas selecionadas (componente que é um caminho simples) quando as duas pontas estão em planos dos modificadores Mirror ou Angle Mirror do objeto (distância até o plano no máximo o merge distance, mínimo 0,0001). Pontas em planos diferentes: o eixo do círculo é a reta onde os planos se cruzam. Mesmo plano nas duas pontas: a cadeia e o reflexo dela são ajustados como um loop fechado, com o eixo mantido no plano. O vértice parado segue a D-017; cada ponta desliza no seu plano até onde o círculo o cruza (dos dois cruzamentos, o mais perto). Regular espaça por igual entre o vértice parado e cada ponta, então um vértice parado no meio mantém também o ângulo.
+Por quê: o usuário monta peças redondas com uma fatia e mirrors (dois Angle Mirror e um Mirror) e, para usar o Circle, aplicava os mirrors e depois apagava a malha gerada. Ler os planos dos modificadores evita mapear a malha avaliada de volta para a original, que o Geometry Nodes não permite.
+Origem: usuário (Circle com o loop fechado pelos modificadores); eixo pelos planos, ponta deslizando no plano e espaçamento por lado: sugestão da IA
 
 ### D-018 Merge Collection: exclusão em quatro campos, objeto por objeto
 Decisão: o Merge Collection tem um painel Exclude com quatro campos de collection. Sem nada excluído, o grupo usa o Collection Info de antes; com algo excluído, troca (Switch) para um caminho que percorre os objetos da collection (Collection Children recursivo, repeat zone, Object Info em Original com a Transform dele) e pula os que estão em alguma collection excluída, sub-collections incluídas. Nesse caminho o Instance Offset da collection não é descontado.

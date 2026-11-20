@@ -1,8 +1,15 @@
 # Roadmap
 
-<!-- project-docs: só pendências; aprovado é apagado. Ordem = prioridade. Próximo ID: R-018 -->
+<!-- project-docs: só pendências; aprovado é apagado. Ordem = prioridade. Próximo ID: R-019 -->
 
 ## Em teste
+
+### R-018 Center Circle
+1. Num cilindro em pé com vários loops tortos (cada um puxado para um lado), pôr o 3D cursor num ponto qualquer, selecionar os loops com Alt+Shift+clique e escolher Center Circle no menu do botão direito: visto de cima, todos os loops ficam centrados no cursor, sem mudar de forma, e cada um mantém a altura que tinha.
+2. Com um loop só selecionado, ligar também o Z em Axes, no painel que aparece no canto (Adjust Last Operation): o centro do loop cai exatamente no cursor, inclusive na altura.
+3. Trocar Target para Origin: os loops se alinham à origem do objeto em vez do cursor.
+4. Com o objeto girado, trocar Orientation para Local: o alinhamento segue os eixos do objeto, não os do mundo.
+5. Fazer o mesmo num loop com os vértices espaçados de forma desigual (Circle com Regular desligado): o centro do círculo cai no cursor, não um ponto deslocado para o lado onde há mais vértices.
 
 ### R-017 Merge Collection com collections excluídas
 1. Abrir um arquivo que já tem Merge Collection: o modificador continua com a mesma collection e a mesma malha, e ganha o painel Exclude com quatro campos (1 a 4) vazios.
@@ -18,6 +25,8 @@
 4. Em modo vértice, com o cilindro todo selecionado (inclusive as tampas): todos os loops viram círculos, sem mexer nas tampas além da borda.
 5. No painel Adjust Last Operation, desligar Regular: os vértices ficam no ângulo em que estavam em vez de igualmente espaçados.
 6. O Circle também aparece no menu Edge, abaixo do Align to World.
+7. Num objeto feito de uma fatia com mirrors (como a Parte de Baixo da Lanterna, com os dois Angle Mirror e o Mirror), selecionar só as arestas de um anel da fatia, de uma ponta à outra, e usar o Circle: com os modificadores ligados, o anel inteiro vira um círculo perfeito, a ponta do meio do modelo (X 0) fica parada e a outra desliza no plano do Angle Mirror, sem abrir fresta.
+8. Fazer o mesmo num meio círculo com um Mirror X só (as duas pontas em X 0): o círculo completo fecha perfeito e as duas pontas continuam em X 0.
 
 ### R-015 Arabesque com perfil de 3 arestas
 1. Abrir um arquivo com Arabesque: o modificador mostra Thickness e Height (Espessura e Altura em português), sem Crest, com os valores de antes (Width virou Thickness, Thickness virou Height).

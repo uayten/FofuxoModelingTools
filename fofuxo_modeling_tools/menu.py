@@ -2,14 +2,14 @@
 
 """Fofuxo entries in Blender's menus: a submenu at the end of the Add Modifier
 menu, Align to World in the edit-mesh context, Face and Edge menus, and Circle
-in the edit-mesh context and Edge menus."""
+and Center Circle in the edit-mesh context and Edge menus."""
 
 import bpy
 
 from .align_world import FOFUXO_OT_align_to_world
 from .angle_mirror import FOFUXO_OT_angle_mirror_add
 from .arabesque import FOFUXO_OT_arabesque_add
-from .circle import FOFUXO_OT_circle
+from .circle import FOFUXO_OT_center_circle, FOFUXO_OT_circle
 from .clip_2d import FOFUXO_OT_clip_2d_add
 from .merge_collection import FOFUXO_OT_merge_collection_add
 from .offset_2d import FOFUXO_OT_offset_2d_add
@@ -50,6 +50,7 @@ def draw_align_world(self, context):
 def draw_align_world_and_circle(self, context):
     draw_align_world(self, context)
     self.layout.operator(FOFUXO_OT_circle.bl_idname, icon='MESH_CIRCLE')
+    self.layout.operator(FOFUXO_OT_center_circle.bl_idname, icon='PIVOT_CURSOR')
 
 
 # Menu each draw function is added to.
