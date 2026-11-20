@@ -1,8 +1,15 @@
 # Roadmap
 
-<!-- project-docs: só pendências; aprovado é apagado. Ordem = prioridade. Próximo ID: R-017 -->
+<!-- project-docs: só pendências; aprovado é apagado. Ordem = prioridade. Próximo ID: R-018 -->
 
 ## Em teste
+
+### R-017 Merge Collection com collections excluídas
+1. Abrir um arquivo que já tem Merge Collection: o modificador continua com a mesma collection e a mesma malha, e ganha o painel Exclude com quatro campos (1 a 4) vazios.
+2. Pôr uma sub-collection no campo 1: os objetos dela e das sub-collections dela somem da malha juntada; o resto fica no mesmo lugar.
+3. Usar mais de um campo ao mesmo tempo: some tudo o que está em qualquer uma das collections escolhidas.
+4. Um objeto que está numa collection excluída e também numa que fica (Ctrl+L, Link to Collection) sai da malha.
+5. Mexer num objeto de uma collection que fica (mover, editar, modificador): a malha juntada acompanha, como antes.
 
 ### R-016 Circle com vértice fixo
 1. Num cilindro com vários loops cortados, selecionar os loops com Alt+Shift+clique, Shift+clicar por último num vértice de um deles e escolher Circle no menu do botão direito: o vértice clicado não sai do lugar, cada loop vira um círculo do tamanho dele e os círculos se encaixam, com as colunas de vértices no mesmo lugar.

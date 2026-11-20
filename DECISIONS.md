@@ -1,6 +1,6 @@
 # Decisões
 
-<!-- project-docs: só o que vale agora. Próximo ID: D-018 · Próximo fato: F-021 -->
+<!-- project-docs: só o que vale agora. Próximo ID: D-019 · Próximo fato: F-022 -->
 
 ## Decisões
 
@@ -100,7 +100,18 @@ Por quê: no Circle do LoopTools o centro é o círculo que melhor se ajusta, o 
 Origem: usuário (vértice ativo parado, loops encaixados, raio próprio, vértice do meio); colunas pelas arestas, centro e modo aresta: sugestão da IA
 Não escolhido: círculo de melhor ajuste com o vértice só projetado (move o vértice); raio médio do loop com o centro puxado até o vértice parado (desloca o círculo para o lado do vértice num loop irregular).
 
+### D-018 Merge Collection: exclusão em quatro campos, objeto por objeto
+Decisão: o Merge Collection tem um painel Exclude com quatro campos de collection. Sem nada excluído, o grupo usa o Collection Info de antes; com algo excluído, troca (Switch) para um caminho que percorre os objetos da collection (Collection Children recursivo, repeat zone, Object Info em Original com a Transform dele) e pula os que estão em alguma collection excluída, sub-collections incluídas. Nesse caminho o Instance Offset da collection não é descontado.
+Por quê: o usuário quer juntar a collection menos algumas sub-collections. O Geometry Nodes não tira geometria já juntada, então a exclusão tem de ser antes, por objeto; manter o Collection Info no caso sem exclusão deixa os arquivos antigos exatamente como estavam e é mais rápido.
+Origem: usuário (excluir collections); quatro campos fixos e o caminho por objeto: sugestão da IA
+Não escolhido: collection auxiliar mantida por Python com os filhos menos os excluídos (fica desatualizada quando a collection muda fora do add-on); input do tipo lista de collections (o modificador não mostra campo para lista).
+
 ## Fatos verificados
+
+### F-021 Collections no Geometry Nodes do Blender 5.2
+Fato: o Collection Info em Original devolve os objetos na posição do mundo menos o Instance Offset da collection escolhida (o das sub-collections não conta). Existem nodes de lista: Collection Children (Recursive dá os objetos das sub-collections também), List Length, Get List Item, Filter List; o Compare aceita OBJECT. Um campo de modificador dentro de um painel aparece sem o nome do painel no começo ("Exclude 1" no painel Exclude vira "1").
+Fonte: teste no Blender 5.2.3
+Verificado: 2026-11-13
 
 ### F-017 Pele do braço do MetaHuman nos ossos corretivos
 Fato: no corpo MetaHuman (`SKM_MHC_nrw_tal_default_BodyMesh`), a pele do braço é pesada sobretudo nos ossos corretivos e de twist (`upperarm_twistCor_*`, `upperarm_bicep_*`, `upperarm_tricep_*`, `upperarm_twist_*`), filhos do `upperarm`, e pouco no `upperarm_*`. Roupa transferida do corpo herda isso: pouco peso no `upperarm` não é erro.
