@@ -42,7 +42,7 @@
 3. Mudar Rotation (por exemplo Z em 30°) e ligar Y e Z: espelha nos três planos girados, como o Mirror com um empty na mesma rotação.
 4. Com a malha cruzando o plano, ligar Bisect: some o que está atrás do plano e a face cortada fica com a borda no plano; Flip mantém o outro lado.
 5. Com Merge ligado, os vértices no plano ficam soldados com a cópia; desligar Merge deixa as duas cópias soltas.
-6. Ligar Clipping e, em Edit Mode, arrastar (G) um vértice do plano: ele só desliza no plano girado. Arrastar outro vértice contra o plano: ele para no plano, e volta a andar se o mouse voltar. Vale também para extrude (E) e edge slide.
+6. O botão Clipping não fica mais cinza (também num arquivo antigo, ao abrir). Ligar Clipping e, em Edit Mode, arrastar (G) um vértice do plano: ele só desliza no plano girado. Arrastar outro vértice contra o plano: ele para no plano, e volta a andar se o mouse voltar. Vale também para extrude (E) e edge slide.
 7. Ctrl+Z depois de um movimento com clipping: volta ao estado anterior sem vértice atravessado. Desligar Clipping: os vértices atravessam livres.
 
 ### R-013 Align to World com arestas

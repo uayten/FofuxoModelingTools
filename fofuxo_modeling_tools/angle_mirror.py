@@ -17,7 +17,8 @@ Clipping works like the stock Mirror's, in Edit Mode: a vertex that was on a
 mirror plane (within Merge Distance / 2) stays on it, and a vertex that would
 cross a plane stops on it. The stock clipping lives in Blender's transform
 code and only looks at Mirror modifiers, so here a depsgraph handler does it
-after each update; the node group itself ignores the Clipping input. Unlike
+after each update; inside the node group the Clipping input only feeds a
+switch with the same geometry on both sides, so it is not greyed out. Unlike
 the stock Mirror, the UVs are not mirrored.
 """
 
@@ -34,7 +35,7 @@ GROUP_NAME = "Angle Mirror"
 # Custom property that marks the node group as created by this tool. Its
 # value is the version of the node setup (see arabesque.py).
 GROUP_KEY = "fofuxo_angle_mirror"
-GROUP_VERSION = 2
+GROUP_VERSION = 3
 AXES = ("X", "Y", "Z")
 DEFAULT_ROTATION = (0.0, 0.0, math.radians(45.0))
 # Face attribute that marks the Bisect box inside the node group.
@@ -254,6 +255,11 @@ def build_group(group):
         cut = b.switch('GEOMETRY', (x + 3300, y), gi["Bisect"], geometry, cut)
         mirrored = mirror(b, (x + 3500, y), cut, normal, gi["Merge"], gi["Merge Distance"])
         geometry = b.switch('GEOMETRY', (x + 5100, y), gi[axis], geometry, mirrored)
+
+    # Clipping is done by the depsgraph handler, but Blender greys out a
+    # modifier input the group never reads, so a switch that returns the same
+    # geometry either way reads it.
+    geometry = b.switch('GEOMETRY', (16700, -3000), gi["Clipping"], geometry, geometry)
 
     group_output = b.node('NodeGroupOutput', (16900, -3000))
     b.link(geometry, group_output.inputs["Geometry"])
