@@ -1,14 +1,14 @@
 # Handoff
 
-Atualizado: 2026-11-03
+Atualizado: 2026-12-06
 
 ## Estado
-Dez ferramentas no `main`. Aprovados: Angle no Mirror, Merge Collection, Arabesque, Offset 2D, 2D Layers, Shadow 2D (por enquanto), Lattice Mirror e Weight Fit. Em teste: Clip 2D seguindo o Z do Target (R-009) e Spherical Bend (R-001).
+Dez ferramentas no `main`, tudo commitado. Aprovados: Angle no Mirror, Merge Collection, Arabesque, Offset 2D, 2D Layers (versão antiga), Shadow 2D, Lattice Mirror, Weight Fit, e Offset 2D e Shadow 2D se ignorando (peça > sombra > contorno, D-011 e D-013).
 
-Weight Fit (D-016, F-016): Data Transfer de pesos lido num shape key em que a roupa está encaixada no corpo, para roupa grossa na axila e na virilha. Feito para um cliente que pede roupas em lotes de 10 para personagens MetaHuman (jogo de policial, export para Unreal).
+Em teste, com os passos no ROADMAP: R-019 (2D Layers com a ordem do Outliner e parent; passos 10 e 11 cobrem o Apply Location, que agora não assa a camada na malha, e o botão Fix Layers do painel, que devolve à camada as peças planas assadas antes), R-018, R-017, R-016, R-015, R-014, R-013, R-009 e R-001.
 
 ## Próximo passo
-Nada em andamento. Perguntar ao usuário entre testar R-009 e R-001 ou fazer R-002 (traduzir o README.pt-BR para o README.md; ler `~/.claude/skills/project-docs/references/readme.md` antes).
+Perguntar ao usuário qual item em teste ele vai testar; o mais provável é o R-019, no Logo em 3D.blend.
 
 ## Perguntas em aberto
 - Spherical Bend: no achatamento (Dome Height), o que fica fixo é o topo, como está hoje, ou a base do arco?
@@ -16,6 +16,8 @@ Nada em andamento. Perguntar ao usuário entre testar R-009 e R-001 ou fazer R-0
 
 ## Notas para a próxima sessão
 - `C:\c\` guarda só um PNG de teste perdido; o usuário ficou de apagar a pasta.
-- O 2D Layers lê e escreve a ordenação Custom do Outliner (D-012, F-022) e tem parent de verdade; precisa do Blender 5.3. O README ainda descreve a árvore antiga do painel.
+- O README (R-002) ainda descreve a árvore antiga do painel do 2D Layers e cantos Round no Offset 2D, que não existem mais.
+- Python não tem servidor LSP configurado aqui: a navegação é por grep e leitura de trechos.
+
 ## Ler primeiro
 CLAUDE.md, este arquivo e os títulos do ROADMAP.md. Não abrir `assets/spherical_bend.blend` nem `graft/`. O `layers_2d.py` é grande: abrir só se a tarefa mexer no 2D Layers.
