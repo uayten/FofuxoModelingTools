@@ -20,6 +20,10 @@ at that vertex. Empty or a name that does not exist: the full Offset everywhere.
 The outline sits Behind Distance below the shape (local -Z), so it reads as a
 border when seen from above. Offset and Behind Distance are in world units:
 they are divided by the object's scale.
+
+A shadow made by a Shadow 2D before this modifier gets no outline and stays
+where it is: the outline goes Behind Distance behind the shadow instead, so
+from the front it reads shape, shadow, outline.
 """
 
 import bpy
@@ -31,7 +35,10 @@ GROUP_NAME = "Offset 2D"
 # Custom property that marks the node group as created by this tool. Its
 # value is the version of the node setup (see arabesque.py).
 GROUP_KEY = "fofuxo_offset_2d"
-GROUP_VERSION = 6
+# Version 8: the shadow of a Shadow 2D before this modifier gets no outline,
+# and the outline goes behind it. (Version 7, never released, moved the shadow
+# behind the outline.)
+GROUP_VERSION = 8
 # Attributes that only live inside the node group.
 OUTWARD_ATTRIBUTE = "fofuxo_outward"
 MEAN_ATTRIBUTE = "fofuxo_outward_mean"
@@ -247,7 +254,12 @@ def build_group(group):
     group_output = b.node('NodeGroupOutput', (1900, 0))
     gi = group_input.outputs
 
-    shape = fill_shape(b, (-2200, 0), gi["Geometry"])
+    # A Shadow 2D before this modifier: its shadow gets no outline.
+    split = b.node('GeometryNodeSeparateGeometry', (-2600, 0), domain='FACE')
+    b.connect(split, {"Geometry": gi["Geometry"], "Selection": b.compare(
+        'INT', 'EQUAL', (-2800, -150), b.attribute((-3000, -150), PART_ATTRIBUTE, 'INT'), PART_SHADOW)})
+    shadow = split.outputs["Selection"]
+    shape = fill_shape(b, (-2200, 0), split.outputs["Inverted"])
     # Offset and Behind Distance are in world units.
     _object_info, plane_scale, up_scale = object_scales(b, (-2200, -900))
     offset = b.math('DIVIDE', (-1200, -900), gi["Offset"], plane_scale, label="Offset in local units")
@@ -289,7 +301,20 @@ def build_group(group):
     # The outline is the shape plus the strip, moved behind it.
     material = b.node('GeometryNodeSetMaterial', (1300, 0))
     b.connect(material, {"Geometry": welded.outputs["Geometry"], "Material": gi["Material"]})
-    below = b.vector((1350, -250), z=b.math('MULTIPLY', (1250, -300), behind, -1.0))
+    # Behind a Shadow 2D's shadow too, when there is one before this modifier.
+    shadow_faces = b.node('GeometryNodeAttributeDomainSize', (900, -550), component='MESH')
+    b.connect(shadow_faces, {"Geometry": shadow})
+    has_shadow = b.compare('INT', 'GREATER_THAN', (1050, -550), shadow_faces.outputs["Face Count"], 0)
+    lows = []
+    for row, geometry in enumerate((shadow, shape)):
+        bounds = b.node('GeometryNodeBoundBox', (700, -700 - 150 * row))
+        b.connect(bounds, {"Geometry": geometry})
+        low = b.node('ShaderNodeSeparateXYZ', (850, -700 - 150 * row))
+        b.connect(low, {"Vector": bounds.outputs["Min"]})
+        lows.append(low.outputs["Z"])
+    shadow_gap = b.math('MINIMUM', (1100, -750), b.math('SUBTRACT', (1000, -750), *lows), 0.0)
+    gap = b.switch('FLOAT', (1200, -650), has_shadow, 0.0, shadow_gap)
+    below = b.vector((1350, -250), z=b.math('SUBTRACT', (1250, -300), gap, behind))
     moved = b.node('GeometryNodeTransform', (1500, 0))
     b.connect(moved, {"Geometry": material.outputs["Geometry"], "Translation": below})
     # Without the original, the outline is all the shape there is.
@@ -301,6 +326,7 @@ def build_group(group):
     result = b.node('GeometryNodeJoinGeometry', (1650, 0))
     b.link(outline, result.inputs["Geometry"])
     b.link(keep.outputs["Output"], result.inputs["Geometry"])
+    b.link(shadow, result.inputs["Geometry"])
     cleaned = result.outputs["Geometry"]
     for row, name in enumerate((OUTWARD_ATTRIBUTE, MEAN_ATTRIBUTE, OFFSET_ATTRIBUTE, FACING_ATTRIBUTE, WEIGHT_ATTRIBUTE)):
         remove = b.node('GeometryNodeRemoveAttribute', (1700, -200 - 150 * row))

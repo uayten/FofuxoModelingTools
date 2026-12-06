@@ -20,6 +20,11 @@ below about 256 Eevee render samples; Blended would be smooth but stacks the
 overlaps. In Cycles the overlap shows one of the faces, so Blur Size over
 overlapping pieces comes out patchy there.
 
+An Offset 2D outline before this modifier casts no shadow: the shadow is the
+shape's alone, Behind Distance below the shape, and the outline moves back as
+far, to stay behind the shadow. From the front it reads shape, shadow,
+outline.
+
 Offset, Blur Size and Behind Distance are in world units. Text and curve
 objects work too: text reaches the modifier already filled, curves are
 filled here.
@@ -29,14 +34,16 @@ import bpy
 from bpy.app.handlers import persistent
 
 from .arabesque import Builder, restore_modifier_inputs, save_modifier_inputs
-from .offset_2d import (MEAN_ATTRIBUTE, OFFSET_ATTRIBUTE, OUTWARD_ATTRIBUTE, PART_ATTRIBUTE, PART_SHADOW,
-                        fill_shape, miter_strip, object_scales, outward_border)
+from .offset_2d import (MEAN_ATTRIBUTE, OFFSET_ATTRIBUTE, OUTWARD_ATTRIBUTE, PART_ATTRIBUTE, PART_OUTLINE,
+                        PART_SHADOW, delete, fill_shape, miter_strip, object_scales, outward_border)
 
 GROUP_NAME = "Shadow 2D"
 # Custom property that marks the node group as created by this tool. Its
 # value is the version of the node setup (see arabesque.py).
 GROUP_KEY = "fofuxo_shadow_2d"
-GROUP_VERSION = 2
+# Version 4: an Offset 2D outline before this modifier casts no shadow and goes
+# behind the shadow. (Version 3, never released, cast it from the outline.)
+GROUP_VERSION = 4
 MATERIAL_NAME = "Shadow 2D"
 MATERIAL_KEY = "fofuxo_shadow_2d"
 MATERIAL_VERSION = 1
@@ -171,8 +178,12 @@ def build_group(group):
     offset = b.node('FunctionNodeTransformDirection', (-1000, -1200))
     b.connect(offset, {"Direction": world_offset, "Transform": to_local.outputs["Matrix"]})
 
+    # An Offset 2D outline before this modifier casts no shadow.
+    is_outline = b.compare('INT', 'EQUAL', (-2000, 400), b.attribute((-2200, 400), PART_ATTRIBUTE, 'INT'), PART_OUTLINE)
+    caster = delete(b, (-1800, 0), 'FACE', 'ALL', shape, is_outline)
+
     # Blur: a strip Blur wide around the copy, its outer points faded out.
-    copy = b.store((-1600, 0), shape, FADE_ATTRIBUTE, 1.0, 'FLOAT')
+    copy = b.store((-1600, 0), caster, FADE_ATTRIBUTE, 1.0, 'FLOAT')
     border, outward_field = outward_border(b, (-1400, -400), copy)
     strip = miter_strip(b, (800, -250), border, outward_field, blur)
     border_size = b.node('GeometryNodeAttributeDomainSize', (1100, -500), component='MESH')
@@ -195,7 +206,7 @@ def build_group(group):
 
     # Flat, Behind Distance below the lowest point, moved by Offset.
     bounds = b.node('GeometryNodeBoundBox', (1100, 400))
-    b.connect(bounds, {"Geometry": shape})
+    b.connect(bounds, {"Geometry": caster})
     lowest = b.node('ShaderNodeSeparateXYZ', (1300, 400))
     b.connect(lowest, {"Vector": bounds.outputs["Min"]})
     depth = b.math('SUBTRACT', (1500, 400), lowest.outputs["Z"], behind)
@@ -219,7 +230,11 @@ def build_group(group):
 
     result = b.node('GeometryNodeJoinGeometry', (2300, 0))
     b.link(marked, result.inputs["Geometry"])
-    b.link(shape, result.inputs["Geometry"])
+    # The outline moves back as far as the shadow, to stay behind it.
+    pushed = b.node('GeometryNodeSetPosition', (2150, -350))
+    b.connect(pushed, {"Geometry": shape, "Selection": is_outline,
+                       "Offset": b.vector((2000, -450), z=b.math('MULTIPLY', (1850, -450), behind, -1.0))})
+    b.link(pushed.outputs["Geometry"], result.inputs["Geometry"])
     b.link(result.outputs["Geometry"], group_output.inputs["Geometry"])
 
 

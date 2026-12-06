@@ -66,6 +66,7 @@ Decisão: o contorno é a forma mais uma faixa da largura do Offset ao longo da 
 Por quê: vista de cima, a sobreposição é exatamente a forma crescida, sem tratar cantos côncavos nem autointerseção; o uso é o contorno da logo.
 Origem: sugestão da IA aceita (pedido do usuário: Offset 2D)
 A faixa é soldada à forma (Merge by Distance) e tem as faces viradas para o mesmo lado dela, para um Subdivision depois do modificador alisar o contorno inteiro.
+Offset 2D e Shadow 2D se ignoram, em qualquer ordem, e da frente para trás fica forma, sombra, contorno (pedido do usuário). Com um Shadow 2D antes, a sombra (faces com `fofuxo_part` de sombra) não ganha contorno e não se mexe; o contorno vai Behind Distance atrás dela.
 Não escolhido: Boolean para um polígono limpo - mais pesado e sem ganho visual.
 
 ### D-012 2D Layers: a pilha é a ordem do Outliner
@@ -76,6 +77,7 @@ Não escolhido: soltar em cima vira mover (versão anterior, quando o Outliner n
 
 ### D-013 Shadow 2D: cópia achatada, material Dithered
 Decisão: a sombra é uma cópia da forma num plano só, Behind Distance abaixo do ponto mais baixo do objeto, deslocada por Offset (X, Y) no plano do mundo; Offset, Blur Size e Behind Distance em unidades do mundo. Cor e Opacity vão no atributo `fofuxo_shadow_color` e o desfoque em `fofuxo_shadow_fade` (1 dentro, 0 na borda de fora); o material Shadow 2D, criado pelo add-on, lê os dois, com smoothstep no fade, Emission misturado com Transparent, Render Method Dithered. Blur Size é uma faixa em esquadria só para fora: a sombra cresce Blur Size. Padrões do Illustrator: preto, 75%; Blur Size 0.
+Com um Offset 2D antes, o contorno (faces com `fofuxo_part` de contorno) não faz sombra; a sombra fica Behind Distance abaixo da forma e o contorno recua o mesmo tanto, para continuar atrás dela (D-011).
 Por quê: o usuário quer cor, opacidade e desfoque, e a sombra logo atrás do objeto; no mundo, as sombras de uma composição apontam todas para o mesmo lado. Achatada e Dithered, as peças sobrepostas do Offset 2D fazem uma sombra uniforme (F-011).
 Origem: usuário (cor, opacidade, desfoque, logo atrás); plano único, mundo e material: sugestão da IA
 Não escolhido: Blended - liso com poucas amostras, mas escurece as sobreposições; Boolean para unir as peças - pesado. Limite: Dithered pede ~256 amostras no Eevee; no Cycles, desfoque sobre peças sobrepostas sai manchado.
