@@ -1,6 +1,6 @@
 # Decisões
 
-<!-- project-docs: só o que vale agora. Próximo ID: D-020 · Próximo fato: F-022 -->
+<!-- project-docs: só o que vale agora. Próximo ID: D-020 · Próximo fato: F-024 -->
 
 ## Decisões
 
@@ -68,10 +68,11 @@ Origem: sugestão da IA aceita (pedido do usuário: Offset 2D)
 A faixa é soldada à forma (Merge by Distance) e tem as faces viradas para o mesmo lado dela, para um Subdivision depois do modificador alisar o contorno inteiro.
 Não escolhido: Boolean para um polígono limpo - mais pesado e sem ganho visual.
 
-### D-012 2D Layers: a árvore de collections é a pilha
-Decisão: uma collection com 2D Layers é a raiz; as filhas são pastas; dentro de cada collection, objetos e pastas se misturam em qualquer ordem. Cada collection guarda essa ordem (`object_order`, cada item é um objeto ou uma pasta); arrastar uma pasta no Outliner a põe no lugar da pasta que ela passou; a camada vai no Delta Location Z, a Step (2 mm) da vizinha. Objeto novo entra na frente ou atrás da pasta (New Objects, salvo na raiz, padrão In Front); cópia (P, Shift+D) entra junto da origem, achada pela propriedade `fofuxo_layer_uid` (session_uid), que a cópia herda. Os objetos são religados na collection na ordem da pilha, para o Outliner (sem ordem alfabética) mostrá-la. Soltar um objeto em cima de outro no Outliner (que faz parent) vira mover para o lugar do outro; por isso não há parent dentro da pilha (Ctrl+P também vira mover). O painel 2D Layers mostra a pilha numa árvore com arrastar igual à das Bone Collections: é a interface de um node group oculto (`.2D Layers <raiz>`), só com painéis, inclusive para objetos, porque socket não pode vir depois de painel (F-010); a pasta se distingue por um ícone no nome, e todo objeto mostra a seta de painel. Soltar algo na linha de um objeto vira mover para junto dele. Um timer aplica na cena o que mudou na árvore e a reescreve. Setas ▲▼ ao lado movem a pasta clicada na árvore ou, sem ela, o objeto ativo. A marca é propriedade registrada porque custom property aparecia no painel N. Sem comandos de Arrange no menu.
-Por quê: o usuário quer reordenar arrastando no Outliner e não pensar no Z; o Outliner não reordena objetos (F-009) e add-on não muda o arrastar dele, só reage ao parent que o soltar faz.
-Origem: usuário (pastas, regra de nascimento, P junto da origem, sem comandos); Delta Z e uid: sugestão da IA aceita
+### D-012 2D Layers: a pilha é a ordem do Outliner
+Decisão: uma collection com 2D Layers é a raiz; as filhas são pastas. A pilha é o que o Outliner mostra com a ordenação Custom (F-022), de cima (frente) para baixo: pastas e objetos misturados; índices iguais desempatam pelo nome, como no Outliner. O add-on só renumera (0, 1, 2...) a lista cuja ordem ele mudou; as outras ficam com o Outliner, que renumera o que mostra ao redesenhar e grava 0 no alvo de modificador (F-023). O parent é de verdade (Ctrl+P, soltar em cima no Outliner): o parent e os filhos da mesma collection formam um bloco, com os filhos na frente do parent, na ordem deles, e os com Behind Parent logo atrás dele. Cada filho tem a própria camada; o Delta Z dele é calculado para cair na camada mesmo sob o transform do parent, e girar ou mover o parent leva o bloco. A camada vai no Delta Location Z, a Step (2 mm) da vizinha. A raiz guarda a pilha da última passada (`object_order`: objeto, collection, parent). Objeto novo entra na frente ou atrás (New Objects, padrão In Front); cópia (P, Shift+D) entra junto da origem, achada pela propriedade `fofuxo_layer_uid` (session_uid), que a cópia herda. Objeto que trocou de collection ou de parent sem lugar no Outliner (Ctrl+P, Alt+P e M deixam o índice em -1) mantém o lugar na pilha, e o filho novo que estava atrás do parent ganha Behind Parent. O painel tem Step, New Objects e, para o objeto ativo, setas ▲▼ (um lugar entre os vizinhos; o filho na ponta atravessa o parent, o objeto na ponta da pasta sai dela) e Behind Parent. Um timer de 0,25 s cobre o arrastar do Outliner. Arquivos da versão anterior migram na primeira passada, sem mudar nenhuma altura, e perdem o node group oculto da árvore antiga. Precisa do Blender 5.3.
+Por quê: o usuário quer reordenar arrastando no Outliner, sem pensar no Z, e agrupar peças (olhos, chifres, boca na cabeça) para mover e girar juntas. O Outliner do 5.3 ordena à mão e guarda a ordem nos dados.
+Origem: usuário (Outliner, pastas, regra de nascimento, P junto da origem, parent, tirar a árvore do painel, parent atrás dos filhos); Delta Z, uid, Behind Parent e o lugar mantido no Ctrl+P: sugestão da IA aceita
+Não escolhido: soltar em cima vira mover (versão anterior, quando o Outliner não reordenava objetos); árvore própria no painel, num node group oculto - duplica o Outliner; parent na frente dos filhos - os olhos ficariam atrás da cabeça.
 
 ### D-013 Shadow 2D: cópia achatada, material Dithered
 Decisão: a sombra é uma cópia da forma num plano só, Behind Distance abaixo do ponto mais baixo do objeto, deslocada por Offset (X, Y) no plano do mundo; Offset, Blur Size e Behind Distance em unidades do mundo. Cor e Opacity vão no atributo `fofuxo_shadow_color` e o desfoque em `fofuxo_shadow_fade` (1 dentro, 0 na borda de fora); o material Shadow 2D, criado pelo add-on, lê os dois, com smoothstep no fade, Emission misturado com Transparent, Render Method Dithered. Blur Size é uma faixa em esquadria só para fora: a sombra cresce Blur Size. Padrões do Illustrator: preto, 75%; Blur Size 0.
@@ -144,16 +145,16 @@ Fato: um texto que o Blender já traduz usa a tradução dele, mesmo com o add-o
 Fonte: teste no Blender 5.2.3 com `bpy.app.translations.pgettext_iface`
 Verificado: 2026-10-29
 
-### F-009 O Outliner não reordena objetos
-Fato: arrastar um objeto no Outliner não muda a posição dele entre os objetos da mesma collection; só collections podem ser reordenadas.
-Fonte: usuário, no Blender 5.2
-Verificado: 2026-10-29
+### F-022 Ordenação Custom do Outliner (Blender 5.3)
+Fato: `SpaceOutliner.sort_method` tem Alphabetical, Custom (padrão) e No Sorting. Na Custom, a ordem fica nos dados: `collection.collection_objects[i].sort_index` (alinhado com `collection.objects`, o item não aponta o objeto), `parented_sort_index` (ordem embaixo do parent) e `collection.collection_children[i].sort_index`; objetos e collections dividem a mesma numeração e se misturam. Índice -1 vai para o fim, na ordem dos dados. Python lê e escreve os três.
+Fonte: teste no Blender 5.3.0 (Outliner desenhado depois de escrever os índices)
+Verificado: 2026-12-04
 Afeta: D-012
 
-### F-010 Árvores com arrastar no Python
-Fato: Python não cria tree view; `template_bone_collection_tree`, `template_grease_pencil_layer_tree` e `template_shape_key_tree` leem o contexto, mas `template_node_tree_interface(interface)` aceita qualquer interface de node group, com arrastar, pastas aninhadas e renomear. Nela, dentro de um painel os sockets ficam sempre antes dos subpainéis (`move_to_parent` ignora a posição pedida; painéis entre si ficam em qualquer ordem), e mudar a interface não dispara depsgraph_update_post.
-Fonte: teste no Blender 5.2.3
-Verificado: 2026-10-29
+### F-023 Outliner sobrescreve a ordem de objeto usado como alvo de modificador
+Fato: na ordenação Custom do Blender 5.3.0, cada redesenho renumera também as listas embaixo das linhas de modificador. O alvo de um modificador (por exemplo o Mirror Object) aparece ali sozinho e ganha `sort_index` 0. Se o dono do modificador está em outra collection, `outliner_sort_custom` não acha o par (collection, objeto) e cai no `object_to_any_cob_map`, gravando o 0 na collection de verdade do alvo; na mesma collection, grava direto. O alvo fica preso em 0, empatado com o primeiro, e todo arrastar que o tira de lá é desfeito. No Logo em 3D.blend: o Mirror da Asa Estrutura e da Asa Cartilagem (Asas) aponta para o Corpo (Cabeça), e o Rosto é o Mirror Object de várias peças da Cabeça. Acontece sem o add-on; filtrar o conteúdo dos objetos no Outliner não resolve (o filtro vem depois da ordenação). Usar como Mirror Object um Empty, e não uma peça da pilha, resolve. Bug reportado pelo usuário ao Blender.
+Fonte: código de `outliner_tree.cc` (main) e teste com interface no Blender 5.3.0
+Verificado: 2026-12-04
 Afeta: D-012
 
 ### F-007 Extrude Mesh em modo Edges mistura o Offset dos vizinhos

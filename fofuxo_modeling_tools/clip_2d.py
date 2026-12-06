@@ -26,7 +26,9 @@ GROUP_NAME = "Clip 2D"
 # Custom property that marks the node group as created by this tool. Its
 # value is the version of the node setup (see arabesque.py).
 GROUP_KEY = "fofuxo_clip_2d"
-GROUP_VERSION = 3
+# Version 4 changes no node: it rebuilds groups whose Mesh Booleans were
+# switched to the Manifold solver, which leaves an open flat shape empty.
+GROUP_VERSION = 4
 
 TRANSLATIONS = {
     "pt_BR": {("*", english): portuguese for english, portuguese in (
@@ -140,6 +142,7 @@ def build_group(group):
     b.link(prism.outputs["Mesh"], solid.inputs["Mesh"])
     b.connect(solid, {"Self Intersection": True})
 
+    # Exact only: Manifold returns nothing for a flat shape, which is open.
     cut = b.node('GeometryNodeMeshBoolean', (1000, 100), operation='INTERSECT', solver='EXACT')
     b.link(shape, cut.inputs["Mesh"])
     b.link(solid.outputs["Mesh"], cut.inputs["Mesh"])

@@ -3,57 +3,70 @@
 """2D Layers: a collection tree used as a stack of flat layers, front to back.
 
 A collection with 2D Layers on is the root of the stack, its child collections
-are folders. Inside each collection, objects and folders mix in any order. Each
-collection keeps that order itself, in `object_order`, and relinks its objects
-and its folders in that order, which the Outliner shows when it does not sort
-alphabetically (the Outliner cannot reorder objects, and lists folders before
-objects, so only the 2D Layers tree shows how the two mix). A folder dragged in
-the Outliner takes the place of the folder it passed.
+are folders. The stack is what the Outliner shows with its Custom sorting
+(Blender 5.3): top to bottom is front to back, folders and objects mixed in any
+order. The order lives in Blender's own data: the `sort_index` of every object
+and child collection of a collection, and the `parented_sort_index` of an
+object shown under its parent. Equal indices go by name, as in the Outliner.
+A list whose order this module changes is renumbered 0, 1, 2...; the rest are
+left to the Outliner, which renumbers what it shows when it redraws.
 
-The 2D Layers panel shows the stack as a tree with drag and drop, the same
-kind as Bone Collections: Python cannot make one, so the tree is the interface
-of a hidden node group (the view). Every item is a panel, for objects too,
-because a socket cannot come after a panel; each item's description says what
-it stands for. Dropping an item on an object's row moves it next to that
-object, as in the Outliner. A
-timer compares the view with what this module last wrote: a difference is the
-user's (a drag, a rename) and is applied to the scene; then the view is
-rewritten from the scene. The arrows beside it move the folder clicked in the
-tree one place, or else the active object, crossing folder edges.
+An object whose parent is in the same collection is shown under it, and the
+parent with its children makes one block of the stack: the children go in
+front of the parent, in their own order, except the ones with Behind Parent
+on, which go right behind it. Every child keeps its own layer, and moving or
+rotating the parent moves the whole block.
 
-Dropping an object on another one in the Outliner, which parents it, moves it
-to the other object's place instead: right in front of it when it came from
-behind, right behind it when it came from the front, into the other object's
-folder if needed. Parenting inside the stack is therefore not possible (Ctrl+P
-cannot be told apart from a drop).
+Every drawn object gets its layer in Delta Location Z, Step apart from its
+neighbour, leaving Location free to draw with. A child's Delta Z is worked out
+so that it lands on its layer under its parent's transform. Turning 2D Layers
+on takes the starting order from the current Z and moves Location Z to 0.
 
-Every object of the stack gets its layer in Delta Location Z, Step apart from
-its neighbour, leaving Location free to draw with. Turning 2D Layers on takes
-the starting order from the current Z and moves Location Z to 0.
-
-An object that shows up in a collection of the stack gets Location Z 0 and is
-placed by New Objects:
-in front of or behind everything else in that collection. A copy (Separate,
-Duplicate) goes right in front of or behind the object it came from: every
-object carries its own session_uid in `fofuxo_layer_uid`, a copy carries the
-uid of its source, which tells it apart and names the source.
+The root keeps the stack as it was last laid out (`object_order`: each object
+with its collection and parent). Against it, every sync tells three kinds of
+objects apart:
+- An object new to the stack (added, copied, or moved in from outside) is
+  placed by New Objects: in front of or behind the rest of its collection or
+  parent; a copy (Separate, Duplicate) goes right in front of or behind the
+  object it came from. Every object carries its own session_uid in
+  `fofuxo_layer_uid`, a copy carries the uid of its source, which tells it
+  apart and names the source.
+- An object that changed collection or parent without getting a place in the
+  Outliner (Ctrl+P, Alt+P and Move to Collection leave its index at -1) keeps
+  its place in the stack: it goes where its old place falls among its new
+  neighbours. A new child that was behind its parent gets Behind Parent.
+- The rest follow the Outliner, whose drag sets the order.
 """
+
+import re
 
 import bpy
 from bpy.app.handlers import persistent
+from mathutils import Matrix, Vector
 
 # Custom property of the first version, shown in the N panel: removed.
 OLD_SOURCE_KEY = "_fofuxo_layer_uid"
-# Parent of every object (by session_uid) at the last sync, to notice drops.
-known_parents = {}
 # Object types that are drawn; empties, cameras and lights keep their Z.
 DRAWN_TYPES = {'MESH', 'CURVE', 'SURFACE', 'FONT', 'META', 'GREASEPENCIL'}
+# Data layout of a root: 0 is the one from before the Outliner's own sorting,
+# where every collection kept its order in object_order, folders included, and
+# a hidden node group showed the stack as a tree.
+LAYOUT = 1
+OLD_VIEW_PREFIX = ".2D Layers "
+# Index of an item the Outliner has no place for: it shows it at the end.
+UNSET = -1
+UNSET_LAST = 2 ** 31 - 1
+# The Outliner's drag may not run the depsgraph handlers.
+POLL_INTERVAL = 0.25
+# Blender 5.3 added the Outliner's sorting data.
+SUPPORTED = "sort_index" in bpy.types.CollectionObject.bl_rna.properties
 
 TRANSLATIONS = {
     "pt_BR": {("*", english): portuguese for english, portuguese in (
         ("2D Layers", "Camadas 2D"),
         ("New Objects", "Objetos Novos"),
         ("In Front", "Na Frente"),
+        ("Behind Parent", "Atrás do Parent"),
         ("Distance in Z between neighbouring layers", "Distância em Z entre camadas vizinhas"),
     )},
 }
@@ -79,53 +92,265 @@ def folders(root):
     return seen
 
 
-def stored_entries(collection):
-    """What the collection last stored, objects and folders, front to back."""
-    items = collection.fofuxo_layers_2d.object_order
-    return [thing for thing in (item.object or item.folder for item in items) if thing is not None]
+def find_root(collection):
+    for root in roots():
+        if collection == root or collection in root.children_recursive:
+            return root
+    return None
 
 
-def stored_order(collection):
-    return [thing for thing in stored_entries(collection) if isinstance(thing, bpy.types.Object)]
+def is_object(thing):
+    return isinstance(thing, bpy.types.Object)
 
 
-def store_entries(collection, entries):
-    if stored_entries(collection) == entries:
+def natural_key(name):
+    """Case-insensitive, with numbers compared as numbers."""
+    return [(0, int(part), "") if part.isdigit() else (1, 0, part.casefold())
+            for part in re.split(r"(\d+)", name) if part]
+
+
+def sort_key(index, name, internal):
+    """How the Outliner sorts: by index, the unset ones last; equal indices
+    by name."""
+    return (index if index >= 0 else UNSET_LAST, natural_key(name), internal)
+
+
+def set_index(item, name, value):
+    if getattr(item, name) != value:
+        setattr(item, name, value)
+
+
+class Layout:
+    """The stack of a root as the Outliner shows it: per collection its top
+    entries (objects and folders), per collection and object its children."""
+
+    def __init__(self, root):
+        self.root = root
+        self.folders = folders(root)
+        self.top = {}
+        self.kids = {}
+        self.members = {}
+        # Every list as the Outliner shows it, keyed (collection, parent or
+        # None): the indices are only rewritten where the order changed.
+        self.shown = {}
+        for collection in self.folders:
+            self.read(collection)
+        # Where every object is shown first: (collection, parent or None).
+        self.place_of = {}
+
+    def read(self, collection):
+        objects = list(collection.objects)
+        members = set(objects)
+        self.members[collection] = members
+        top, kids = [], {}
+        for internal, (obj, item) in enumerate(zip(objects, collection.collection_objects)):
+            if obj.parent in members:
+                kids.setdefault(obj.parent, []).append((sort_key(item.parented_sort_index, obj.name, internal), obj))
+            else:
+                top.append((sort_key(item.sort_index, obj.name, internal), obj))
+        for internal, (child, item) in enumerate(zip(collection.children, collection.collection_children)):
+            top.append((sort_key(item.sort_index, child.name, len(objects) + internal), child))
+        self.top[collection] = [thing for _key, thing in sorted(top, key=lambda entry: entry[0])]
+        self.shown[collection, None] = list(self.top[collection])
+        for parent, items in kids.items():
+            self.kids[collection, parent] = [obj for _key, obj in sorted(items, key=lambda entry: entry[0])]
+            self.shown[collection, parent] = list(self.kids[collection, parent])
+
+    def container(self, collection, obj):
+        """The parent obj is shown under in collection, or None."""
+        return obj.parent if obj.parent in self.members[collection] else None
+
+    def seq(self, collection, parent):
+        if parent is None:
+            return self.top[collection]
+        return self.kids.setdefault((collection, parent), [])
+
+    def outer(self, collection):
+        return next((c for c in self.folders if collection in self.top[c]), None)
+
+    def partition_kids(self):
+        """Children in front of the parent first, then the ones behind it."""
+        for kids in self.kids.values():
+            kids[:] = ([k for k in kids if not k.fofuxo_behind_parent]
+                       + [k for k in kids if k.fofuxo_behind_parent])
+
+    def flatten(self):
+        """Objects of the tree from front to back, each once (where it is
+        shown first)."""
+        stack, seen, visited = [], set(), set()
+        self.place_of = {}
+
+        def block(collection, parent, obj):
+            if obj in seen:
+                return
+            seen.add(obj)
+            self.place_of[obj] = (collection, parent)
+            kids = self.kids.get((collection, obj), [])
+            for kid in kids:
+                if not kid.fofuxo_behind_parent:
+                    block(collection, obj, kid)
+            stack.append(obj)
+            for kid in kids:
+                if kid.fofuxo_behind_parent:
+                    block(collection, obj, kid)
+
+        def walk(collection):
+            if collection in visited or collection not in self.top:
+                return
+            visited.add(collection)
+            for thing in self.top[collection]:
+                if is_object(thing):
+                    block(collection, None, thing)
+                else:
+                    walk(thing)
+        walk(self.root)
+        return stack
+
+    def write(self):
+        """Give the Outliner this order. Indices of a list it already shows in
+        this order are left alone: the Outliner renumbers them itself when it
+        redraws, and in some files it writes other numbers than these, so
+        rewriting them would make the two take turns forever. The index the
+        Outliner does not use (the parented one of an object shown at the top,
+        the other one of a child) is always unset, which tells a later Ctrl+P
+        or Alt+P from an Outliner drag."""
+        for collection in self.folders:
+            items = dict(zip(collection.objects, collection.collection_objects))
+            children = dict(zip(collection.children, collection.collection_children))
+            renumber = self.top[collection] != self.shown.get((collection, None))
+            for index, thing in enumerate(self.top[collection]):
+                if is_object(thing):
+                    if thing in items:
+                        if renumber:
+                            set_index(items[thing], "sort_index", index)
+                        set_index(items[thing], "parented_sort_index", UNSET)
+                elif thing in children and renumber:
+                    set_index(children[thing], "sort_index", index)
+            for (owner, parent), kids in self.kids.items():
+                if owner != collection:
+                    continue
+                renumber = kids != self.shown.get((owner, parent))
+                for index, obj in enumerate(kids):
+                    if obj in items:
+                        if renumber:
+                            set_index(items[obj], "parented_sort_index", index)
+                        set_index(items[obj], "sort_index", UNSET)
+
+    def block_objects(self, collection, thing):
+        """The objects a top entry or child stands for: a folder's, or an
+        object with its children."""
+        if is_object(thing):
+            result = [thing]
+            for kid in self.kids.get((collection, thing), []):
+                result += self.block_objects(collection, kid)
+            return result
+        result = []
+        for inner in self.top.get(thing, []):
+            result += self.block_objects(thing, inner)
+        return result
+
+    def insert_by_place(self, collection, seq, obj, before):
+        """Put obj where its old place in the stack falls among seq. An object
+        counts by its own place, not its children's: a child that leaves its
+        parent goes in front of the parent's block if it was in front of the
+        parent."""
+        place = before[obj][0]
+        for index, thing in enumerate(seq):
+            inside = [thing] if is_object(thing) else self.block_objects(collection, thing)
+            places = [before[o][0] for o in inside if o in before]
+            if places and min(places) > place:
+                seq.insert(index, obj)
+                return
+        seq.append(obj)
+
+
+def previous(root):
+    """The stack as last laid out: object -> (place, collection, parent)."""
+    result = {}
+    for index, item in enumerate(root.fofuxo_layers_2d.object_order):
+        if item.object is not None and item.object not in result:
+            result[item.object] = (index, item.folder, item.parent)
+    return result
+
+
+def layer_z(obj):
+    """The part of obj's own Z that place() sets: Delta Location Z, plus
+    Location Z for a child, whose Delta makes up for its Location."""
+    z = obj.delta_location.z
+    return z + obj.location.z if obj.parent is not None else z
+
+
+def record(root, layout, stack):
+    wanted = [(obj, *layout.place_of[obj], layer_z(obj)) for obj in stack]
+    order = root.fofuxo_layers_2d.object_order
+    if [(item.object, item.folder, item.parent, item.layer_z) for item in order] == wanted:
         return
-    order = collection.fofuxo_layers_2d.object_order
     order.clear()
-    for thing in entries:
+    for obj, collection, parent, z in wanted:
         item = order.add()
-        if isinstance(thing, bpy.types.Object):
-            item.object = thing
-        else:
-            item.folder = thing
+        item.object, item.folder, item.parent, item.layer_z = obj, collection, parent, z
 
 
-def entries(collection):
-    """The stored order with the folders the collection has now. A folder slot
-    takes the next child, so a folder dragged in the Outliner takes the place
-    of the one it passed; a folder not stored yet goes behind everything, which
-    is also where the folders of files from older versions were."""
-    children = list(collection.children)
-    result = []
-    for thing in stored_entries(collection):
-        if isinstance(thing, bpy.types.Object):
-            result.append(thing)
-        elif children:
-            result.append(children.pop(0))
-    return result + children
+def shift_data(obj, offset):
+    """Move obj's data by offset, given in the object's own space."""
+    data = obj.data
+    if obj.type == 'GREASEPENCIL':
+        for layer in data.layers:
+            local = layer.matrix_local.inverted_safe().to_3x3() @ offset
+            for frame in layer.frames:
+                drawing = frame.drawing
+                position = drawing.attributes.get("position") if drawing else None
+                if position is None or not len(position.data):
+                    continue
+                co = [0.0] * (3 * len(position.data))
+                position.data.foreach_get("vector", co)
+                for axis in range(3):
+                    co[axis::3] = [value + local[axis] for value in co[axis::3]]
+                position.data.foreach_set("vector", co)
+                drawing.tag_positions_changed()
+    else:
+        data.transform(Matrix.Translation(offset))
+    data.update_tag()
 
 
-def stack(collection, seen=None):
-    """Objects of the tree from front to back, each once."""
-    seen = set() if seen is None else seen
-    for thing in entries(collection):
-        if not isinstance(thing, bpy.types.Object):
-            yield from stack(thing, seen)
-        elif thing not in seen:
-            seen.add(thing)
-            yield thing
+def data_z(obj):
+    """The Z of every point of obj's own data (modifiers left out), in the
+    object's space; None for a type whose points are not read."""
+    data = obj.data
+    if obj.type == 'MESH':
+        return [v.co.z for v in data.vertices]
+    if obj.type in {'CURVE', 'SURFACE'}:
+        return [p.co.z for spline in data.splines for p in (*spline.bezier_points, *spline.points)]
+    if obj.type == 'META':
+        return [element.co.z for element in data.elements]
+    if obj.type == 'GREASEPENCIL':
+        result = []
+        for layer in data.layers:
+            to_object = layer.matrix_local
+            for frame in layer.frames:
+                position = frame.drawing.attributes.get("position") if frame.drawing else None
+                if position is not None:
+                    result += [(to_object @ p.vector).z for p in position.data]
+        return result
+    return None
+
+
+def unbake(root):
+    """Apply Location moves Location and Delta Location into the data and
+    clears both: the layer would then count twice. Take the layer's Z back
+    out of the data."""
+    for item in root.fofuxo_layers_2d.object_order:
+        obj, z = item.object, item.layer_z
+        if (obj is None or obj.type not in DRAWN_TYPES or z == 0.0
+                or obj.delta_location.z != 0.0 or obj.location.length != 0.0):
+            continue
+        # Location and Delta Location are now 0: what is left of the object's
+        # transform is its rotation and scale.
+        turn = obj.matrix_basis.to_3x3()
+        if abs(turn.determinant()) < 1e-12:
+            continue
+        shift_data(obj, turn.inverted() @ Vector((0.0, 0.0, -z)))
+        obj.delta_location.z = z
 
 
 def source_of(obj, by_uid):
@@ -136,38 +361,87 @@ def source_of(obj, by_uid):
     return by_uid.get(uid)
 
 
-def arrange_folder(collection, settings, by_uid):
-    """Keep the collection's stored order in step with its objects: drop the
-    ones that left, place the ones that arrived. Returns the arrivals."""
-    members = set(collection.objects)
-    order = [thing for thing in entries(collection)
-             if not isinstance(thing, bpy.types.Object) or thing in members]
+def settle(layout, before, settings, by_uid):
+    """Place the objects that are new to the stack or changed collection or
+    parent without a place in the Outliner."""
     in_front = settings.new_objects == 'FRONT'
-    arrivals = [obj for obj in collection.objects if obj not in order]
-    for obj in arrivals:
+    moved, arrivals = [], []
+    for collection in layout.folders:
+        items = dict(zip(collection.objects, collection.collection_objects))
+        for obj in collection.objects:
+            parent = layout.container(collection, obj)
+            if obj not in before:
+                arrivals.append((collection, parent, obj))
+                continue
+            item = items[obj]
+            index = item.sort_index if parent is None else item.parented_sort_index
+            if before[obj][1:] != (collection, parent) and index == UNSET:
+                moved.append((collection, parent, obj))
+    for collection, parent, obj in moved + arrivals:
+        layout.seq(collection, parent).remove(obj)
+
+    for collection, parent, obj in moved:
+        if parent is not None and parent in before:
+            behind = before[obj][0] > before[parent][0]
+            if obj.fofuxo_behind_parent != behind:
+                obj.fofuxo_behind_parent = behind
+        layout.insert_by_place(collection, layout.seq(collection, parent), obj, before)
+
+    # Copies go next to their source; the rest, in the order of their sources,
+    # to the front or the back.
+    loose = {}
+    for collection, parent, obj in arrivals:
+        seq = layout.seq(collection, parent)
         source = source_of(obj, by_uid)
-        if source in order:
-            index = order.index(source)
-            order.insert(index if in_front else index + 1, obj)
-        elif in_front:
-            order.insert(0, obj)
+        if source in seq:
+            index = seq.index(source)
+            seq.insert(index if in_front else index + 1, obj)
         else:
-            order.append(obj)
-    store_entries(collection, order)
-    return arrivals
+            loose.setdefault((collection, parent), []).append(obj)
+        # The layer is in Delta Location Z: an object added at the 3D
+        # cursor's height would sit out of its layer.
+        if obj.type in DRAWN_TYPES and obj.parent is None and obj.location.z != 0.0:
+            obj.location.z = 0.0
+    for (collection, parent), objects in loose.items():
+        def source_place(obj):
+            source = source_of(obj, by_uid)
+            return before[source][0] if source in before else len(before)
+        objects.sort(key=source_place)
+        seq = layout.seq(collection, parent)
+        if in_front:
+            seq[0:0] = objects
+        else:
+            seq.extend(objects)
 
 
-def place(root):
-    """Set every object's Delta Location Z from its place in the stack."""
+def child_delta(obj, height, planned):
+    """The Delta Location Z that puts a child at height in the world, or None
+    when its parent's transform does not allow it."""
+    if obj.parent_type != 'OBJECT':
+        return None
+    parent_world = obj.parent.matrix_world.copy()
+    # The parent's own height may be changing in this same pass.
+    if obj.parent in planned:
+        parent_world[2][3] = planned[obj.parent]
+    m = parent_world @ obj.matrix_parent_inverse
+    if abs(m[2][2]) < 1e-9:
+        return None
+    t = obj.location + obj.delta_location
+    local_z = (height - m[2][0] * t.x - m[2][1] * t.y - m[2][3]) / m[2][2]
+    return local_z - obj.location.z
+
+
+def place(root, stack):
+    """Set every drawn object's Delta Location Z from its place in the stack."""
     step = root.fofuxo_layers_2d.step
-    drawn = [obj for obj in stack(root) if obj.type in DRAWN_TYPES]
-    members = set(drawn)
-    # An object parented to another one of the stack moves with its parent.
-    drawn = [obj for obj in drawn if obj.parent not in members]
-    for index, obj in enumerate(drawn):
-        height = (len(drawn) - 1 - index) * step
-        if abs(obj.delta_location.z - height) > 1e-9:
-            obj.delta_location.z = height
+    drawn = [obj for obj in stack if obj.type in DRAWN_TYPES]
+    heights = {obj: (len(drawn) - 1 - index) * step for index, obj in enumerate(drawn)}
+    # Height in the world each one ends at.
+    planned = {obj: height + (obj.location.z if obj.parent is None else 0.0) for obj, height in heights.items()}
+    for obj, height in heights.items():
+        delta = height if obj.parent is None else child_delta(obj, height, planned)
+        if delta is not None and abs(obj.delta_location.z - delta) > 1e-7:
+            obj.delta_location.z = delta
 
 
 def mark(objects):
@@ -176,35 +450,211 @@ def mark(objects):
             obj.fofuxo_layer_uid = obj.session_uid
         if OLD_SOURCE_KEY in obj:
             del obj[OLD_SOURCE_KEY]
-        known_parents[obj.session_uid] = obj.parent.session_uid if obj.parent else None
 
 
-def take_drops(root, tree, members):
-    """Turn the parenting of an Outliner drop into a move in the stack."""
-    old_stack = list(stack(root))
-    for obj in members:
-        target = obj.parent
-        if target is None or target not in members or target not in old_stack or obj not in old_stack:
-            continue
-        if obj.session_uid not in known_parents or known_parents[obj.session_uid] == target.session_uid:
-            continue
-        world = obj.matrix_world.copy()
-        obj.parent = None
-        obj.matrix_parent_inverse.identity()
-        obj.matrix_world = world
-        obj.location.z = 0.0
-        folder = next(c for c in tree if target in stored_order(c))
-        if obj not in folder.objects.values():
-            folder.objects.link(obj)
-        for collection in tree:
-            if collection != folder and obj in collection.objects.values():
-                collection.objects.unlink(obj)
-            store_entries(collection, [e for e in entries(collection) if e != obj])
-        order = entries(folder)
-        index = order.index(target)
-        from_behind = old_stack.index(obj) > old_stack.index(target)
-        order.insert(index if from_behind else index + 1, obj)
-        store_entries(folder, order)
+def old_entries(collection):
+    """A collection's order as layout 0 stored it: a folder slot took the
+    next child, folders not stored went behind everything."""
+    children = list(collection.children)
+    members = set(collection.objects)
+    result = []
+    for item in collection.fofuxo_layers_2d.object_order:
+        if item.object is not None:
+            if item.object in members and item.object not in result:
+                result.append(item.object)
+        elif item.folder is not None and children:
+            result.append(children.pop(0))
+    return result + children
+
+
+def migrate(root):
+    """Give the Outliner the order layout 0 kept, and drop the old data."""
+    layout = Layout(root)
+    for collection in layout.folders:
+        stored = old_entries(collection)
+        rank = {thing: index for index, thing in enumerate(stored)}
+        last = len(stored)
+        layout.top[collection].sort(key=lambda thing: rank.get(thing, last))
+        for (owner, _parent), kids in layout.kids.items():
+            if owner == collection:
+                kids.sort(key=lambda obj: rank.get(obj, last))
+    layout.partition_kids()
+    layout.write()
+    for collection in layout.folders:
+        collection.fofuxo_layers_2d.object_order.clear()
+    for group in [g for g in bpy.data.node_groups if g.name.startswith(OLD_VIEW_PREFIX)]:
+        bpy.data.node_groups.remove(group)
+    root.fofuxo_layers_2d.layout = LAYOUT
+    record(root, layout, layout.flatten())
+
+
+def sync(root):
+    settings = root.fofuxo_layers_2d
+    if settings.layout < LAYOUT:
+        migrate(root)
+    unbake(root)
+    layout = Layout(root)
+    before = previous(root)
+    by_uid = {obj.session_uid: obj for collection in layout.folders for obj in collection.objects}
+    settle(layout, before, settings, by_uid)
+    layout.partition_kids()
+    layout.write()
+    stack = layout.flatten()
+    place(root, stack)
+    record(root, layout, stack)
+    mark(by_uid.values())
+
+
+def sync_all():
+    global updating
+    if updating or not SUPPORTED:
+        return
+    updating = True
+    try:
+        for root in roots():
+            sync(root)
+    finally:
+        updating = False
+
+
+def start(root):
+    """Turn 2D Layers on: the order comes from the current height, and the
+    height moves from Location Z to Delta Location Z."""
+    global updating
+    if not SUPPORTED:
+        return
+    updating = True
+    try:
+        for collection in folders(root):
+            if collection != root:
+                collection.fofuxo_layers_2d.enabled = False
+        layout = Layout(root)
+
+        def height(obj):
+            return obj.matrix_world.translation.z
+        for collection in layout.folders:
+            top = layout.top[collection]
+            top[:] = (sorted([t for t in top if is_object(t)], key=height, reverse=True)
+                      + [t for t in top if not is_object(t)])
+        for (_collection, parent), kids in layout.kids.items():
+            kids.sort(key=height, reverse=True)
+            for kid in kids:
+                kid.fofuxo_behind_parent = height(kid) < height(parent)
+        layout.partition_kids()
+        layout.write()
+        stack = layout.flatten()
+        for obj in stack:
+            if obj.type in DRAWN_TYPES and obj.parent is None:
+                obj.location.z = 0.0
+        root.fofuxo_layers_2d.layout = LAYOUT
+        record(root, layout, stack)
+        mark(stack)
+    finally:
+        updating = False
+    sync_all()
+
+
+def on_enabled(settings, context):
+    root = settings.id_data
+    if settings.enabled and root in roots():
+        start(root)
+
+
+def on_change(_owner, _context):
+    sync_all()
+
+
+@persistent
+def on_depsgraph_update(_scene, _depsgraph):
+    sync_all()
+
+
+def poll():
+    sync_all()
+    return POLL_INTERVAL
+
+
+@persistent
+def refresh_marks(*_args):
+    """session_uid changes when a file is read: renew every mark without
+    taking the objects for copies. Undo can bring back older marks too."""
+    global updating
+    updating = True
+    try:
+        for root in roots():
+            mark(obj for collection in folders(root) for obj in collection.objects)
+    finally:
+        updating = False
+
+
+class FOFUXO_PG_layer_object(bpy.types.PropertyGroup):
+    """One object of the stack as last laid out, with where it was shown."""
+    object: bpy.props.PointerProperty(type=bpy.types.Object)
+    folder: bpy.props.PointerProperty(type=bpy.types.Collection)
+    parent: bpy.props.PointerProperty(type=bpy.types.Object)
+    # Its layer_z(), to take back out of the data after Apply Location.
+    layer_z: bpy.props.FloatProperty()
+
+
+class FOFUXO_PG_layers_2d(bpy.types.PropertyGroup):
+    enabled: bpy.props.BoolProperty(
+        name="2D Layers", update=on_enabled,
+        description="Stack this collection's tree in Z: higher in the Outliner is in front")
+    step: bpy.props.FloatProperty(
+        name="Step", default=0.002, min=0.00001, soft_max=0.1, precision=4,
+        subtype='DISTANCE', unit='LENGTH', update=on_change,
+        description="Distance in Z between neighbouring layers")
+    new_objects: bpy.props.EnumProperty(
+        name="New Objects", default='FRONT',
+        items=(('FRONT', "In Front", "New objects go in front; a copy goes right in front of its source"),
+               ('BACK', "Behind", "New objects go behind; a copy goes right behind its source")))
+    # The stack as last laid out, front to back (root only).
+    object_order: bpy.props.CollectionProperty(type=FOFUXO_PG_layer_object)
+    layout: bpy.props.IntProperty(default=0, options={'HIDDEN'})
+
+
+def move_step(root, obj, up):
+    """Move obj one place to the front or the back among its neighbours: its
+    siblings under the same parent or in the same folder. A child at the edge
+    of its side crosses its parent; an object at the edge of a folder moves
+    out of it, next to it."""
+    layout = Layout(root)
+    layout.flatten()
+    if obj not in layout.place_of:
+        return
+    collection, parent = layout.place_of[obj]
+    seq = layout.seq(collection, parent)
+    if parent is not None:
+        behind = obj.fofuxo_behind_parent
+        side = [kid for kid in seq if kid.fofuxo_behind_parent == behind]
+        index = side.index(obj) + (-1 if up else 1)
+        if 0 <= index < len(side):
+            a, b = seq.index(obj), seq.index(side[index])
+            seq[a], seq[b] = seq[b], seq[a]
+        elif up == behind:
+            obj.fofuxo_behind_parent = not behind
+        else:
+            return
+    else:
+        index = seq.index(obj) + (-1 if up else 1)
+        if 0 <= index < len(seq):
+            a = seq.index(obj)
+            seq[a], seq[index] = seq[index], seq[a]
+        else:
+            outer = layout.outer(collection)
+            if outer is None:
+                return
+            saved = base_states([obj])
+            if obj not in outer.objects.values():
+                outer.objects.link(obj)
+            collection.objects.unlink(obj)
+            restore_base_states(saved)
+            seq.remove(obj)
+            outer_seq = layout.top[outer]
+            outer_seq.insert(outer_seq.index(collection) + (0 if up else 1), obj)
+    layout.partition_kids()
+    layout.write()
+    sync_all()
 
 
 def base_states(objects):
@@ -235,543 +685,67 @@ def restore_base_states(saved):
             layer.objects.active = active
 
 
-def show_order(collection):
-    """Relink the collection's objects in stack order, so the Outliner (not
-    sorting alphabetically) lists them front to back."""
-    order = stored_order(collection)
-    current = list(collection.objects)
-    if current == order or set(current) != set(order):
-        return
-    # Unlinking an object in Edit Mode would end it: wait for Object Mode.
-    if any(obj.mode != 'OBJECT' for obj in current):
-        return
-    first = next(i for i, (a, b) in enumerate(zip(current, order)) if a != b)
-    moving = order[first:]
-    saved = base_states(moving)
-    for obj in moving:
-        collection.objects.unlink(obj)
-    for obj in moving:
-        collection.objects.link(obj)
-    restore_base_states(saved)
-
-
-def sync(root):
-    settings = root.fofuxo_layers_2d
-    tree = folders(root)
-    take_drops(root, tree, {obj for collection in tree for obj in collection.objects})
-    by_uid = {obj.session_uid: obj for collection in tree for obj in collection.objects}
-    for collection in tree:
-        for obj in arrange_folder(collection, settings, by_uid):
-            # The layer is in Delta Location Z: an object added at the 3D
-            # cursor's height would sit out of its layer.
-            if obj.type in DRAWN_TYPES and obj.parent is None and obj.location.z != 0.0:
-                obj.location.z = 0.0
-    place(root)
-    for collection in tree:
-        show_order(collection)
-    mark(by_uid.values())
-
-
-def sync_all():
-    global updating
-    if updating:
-        return
-    updating = True
-    try:
-        for root in roots():
-            sync(root)
-    finally:
-        updating = False
-
-
-def start(root):
-    """Turn 2D Layers on: the order comes from the current height, and the
-    height moves from Location Z to Delta Location Z."""
-    global updating
-    updating = True
-    try:
-        for collection in folders(root):
-            objects = sorted(collection.objects, key=lambda obj: obj.matrix_world.translation.z, reverse=True)
-            store_entries(collection, objects + list(collection.children))
-            if collection != root:
-                collection.fofuxo_layers_2d.enabled = False
-        for obj in stack(root):
-            if obj.type in DRAWN_TYPES and obj.parent is None:
-                obj.location.z = 0.0
-        mark(obj for collection in folders(root) for obj in collection.objects)
-    finally:
-        updating = False
-    sync_all()
-
-
-def on_enabled(settings, context):
-    root = settings.id_data
-    if settings.enabled and root in roots():
-        start(root)
-
-
-def on_step(settings, context):
-    sync_all()
-
-
-@persistent
-def on_depsgraph_update(_scene, _depsgraph):
-    sync_all()
-
-
-@persistent
-def refresh_marks(*_args):
-    """session_uid changes when a file is read: renew every mark without
-    taking the objects for copies. Undo can bring back older marks too.
-    The views come back with the scene they show, so they are rewritten from
-    it rather than read as the user's edits."""
-    global updating
-    view_written.clear()
-    updating = True
-    try:
-        for root in roots():
-            mark(obj for collection in folders(root) for obj in collection.objects)
-    finally:
-        updating = False
-
-
-class FOFUXO_PG_layer_object(bpy.types.PropertyGroup):
-    """One place in a collection's order: an object or a child folder."""
-    object: bpy.props.PointerProperty(type=bpy.types.Object)
-    folder: bpy.props.PointerProperty(type=bpy.types.Collection)
-
-
-class FOFUXO_PG_layers_2d(bpy.types.PropertyGroup):
-    enabled: bpy.props.BoolProperty(
-        name="2D Layers", update=on_enabled,
-        description="Stack this collection's tree in Z: higher in the Outliner is in front")
-    step: bpy.props.FloatProperty(
-        name="Step", default=0.002, min=0.00001, soft_max=0.1, precision=4,
-        subtype='DISTANCE', unit='LENGTH', update=on_step,
-        description="Distance in Z between neighbouring layers")
-    new_objects: bpy.props.EnumProperty(
-        name="New Objects", default='FRONT',
-        items=(('FRONT', "In Front", "New objects go in front; a copy goes right in front of its source"),
-               ('BACK', "Behind", "New objects go behind; a copy goes right behind its source")))
-    # Objects and folders of this collection from front to back; kept on every
-    # collection of the stack, not only the root.
-    object_order: bpy.props.CollectionProperty(type=FOFUXO_PG_layer_object)
-    # Hidden node group whose interface tree shows the stack (root only).
-    view: bpy.props.PointerProperty(type=bpy.types.NodeTree)
-
-
-def find_root(collection):
-    for root in roots():
-        if collection == root or collection in root.children_recursive:
-            return root
-    return None
-
-
-def front_to_back(collection):
-    """Folders in the order their own objects appear in the stack."""
-    yield collection
-    for child in collection.children:
-        yield from front_to_back(child)
-
-
-def folder_of(root, obj):
-    return next((c for c in front_to_back(root) if obj in stored_order(c)), None)
-
-
-def parent_folder(root, folder):
-    return next((c for c in front_to_back(root) if folder in c.children.values()), None)
-
-
-def link_children(collection, wanted):
-    """Relink the collection's folders in the wanted order."""
-    current = list(collection.children)
-    if current == wanted:
-        return
-    first = next((i for i, (a, b) in enumerate(zip(current, wanted)) if a != b), len(wanted))
-    states = layer_collection_states()
-    for child in wanted[first:]:
-        if child in collection.children.values():
-            collection.children.unlink(child)
-    for child in wanted[first:]:
-        collection.children.link(child)
-    restore_layer_collection_states(states)
-
-
-def store_folder_order(collection, order):
-    link_children(collection, [e for e in order if not isinstance(e, bpy.types.Object)])
-    store_entries(collection, order)
-
-
-def move_folder_step(root, folder, up):
-    """Move a folder one place among what is around it; at the edge of its
-    parent it moves out, next to the parent."""
-    parent = parent_folder(root, folder)
-    order = entries(parent)
-    index = order.index(folder)
-    target = index + (-1 if up else 1)
-    if 0 <= target < len(order):
-        order[index], order[target] = order[target], order[index]
-        store_folder_order(parent, order)
-    elif parent != root:
-        outer = parent_folder(root, parent)
-        outer_order = entries(outer)
-        outer_order.insert(outer_order.index(parent) + (0 if up else 1), folder)
-        states = layer_collection_states()
-        parent.children.unlink(folder)
-        outer.children.link(folder)
-        restore_layer_collection_states(states)
-        store_folder_order(parent, [e for e in order if e != folder])
-        store_folder_order(outer, outer_order)
-    sync_all()
-
-
-def move_step(root, obj, up):
-    """Move obj one place up (to the front) or down among the drawn objects.
-    Next to an object of another folder, it first moves into that folder, at
-    the end next to it."""
-    drawn = [o for o in stack(root) if o.type in DRAWN_TYPES]
-    index = drawn.index(obj) + (-1 if up else 1)
-    if not 0 <= index < len(drawn):
-        return
-    neighbour = drawn[index]
-    folder, other = folder_of(root, obj), folder_of(root, neighbour)
-    if folder == other:
-        order = entries(folder)
-        a, b = order.index(obj), order.index(neighbour)
-        order[a], order[b] = order[b], order[a]
-        store_entries(folder, order)
-    else:
-        saved = base_states([obj])
-        store_entries(folder, [e for e in entries(folder) if e != obj])
-        if obj not in other.objects.values():
-            other.objects.link(obj)
-        folder.objects.unlink(obj)
-        order = entries(other)
-        index = order.index(neighbour)
-        order.insert(index + 1 if up else index, obj)
-        store_entries(other, order)
-        restore_base_states(saved)
-    sync_all()
-
-
 def stack_root(obj):
-    return next((root for root in roots() if obj in stack(root)), None)
-
-
-VIEW_PREFIX = ".2D Layers "
-POLL_INTERVAL = 0.25
-# Put before a folder's name in the view: all rows are panels, this tells them
-# apart.
-FOLDER_MARK = "\U0001F4C1 "
-# Per root name: the view's signature as last written, its active item as last
-# left by this module, and the active object behind it.
-view_written = {}
-view_active = {}
-view_object = {}
-
-
-def view_of(root):
-    settings = root.fofuxo_layers_2d
-    if settings.view is None:
-        view = bpy.data.node_groups.new(VIEW_PREFIX + root.name, 'GeometryNodeTree')
-        view.use_fake_user = True
-        settings.view = view
-    return settings.view
-
-
-def tag(thing):
-    """What a view item's description holds: an object and a folder can share
-    a name."""
-    return ("O/" if isinstance(thing, bpy.types.Object) else "C/") + thing.name
-
-
-def shown_name(thing):
-    return thing.name if isinstance(thing, bpy.types.Object) else FOLDER_MARK + thing.name
-
-
-def wanted_items(root):
-    """(thing, parent thing) in the order the view shows them."""
-    items, seen = [], set()
-
-    def walk(collection, parent):
-        for thing in entries(collection):
-            if not isinstance(thing, bpy.types.Object):
-                items.append((thing, parent))
-                walk(thing, thing)
-            elif thing not in seen:
-                seen.add(thing)
-                items.append((thing, parent))
-    walk(root, None)
-    return items
-
-
-def parent_key(item):
-    return item.parent.description if item.parent else ""
-
-
-def signature(view):
-    return tuple((item.item_type, item.name, item.description, parent_key(item))
-                 for item in view.interface.items_tree)
-
-
-def write_view(root):
-    """Make the view show the stack, editing it in place so open and closed
-    folders stay as they are."""
-    view = view_of(root)
-    interface = view.interface
-    wanted = wanted_items(root)
-    # Views of older versions have sockets and untagged panels: they go.
-    for item in list(interface.items_tree):
-        if item.item_type != 'PANEL' or item.description[:2] not in {"O/", "C/"}:
-            interface.remove(item)
-    existing = {item.description: item for item in interface.items_tree}
-    keep = set()
-    for thing, _parent in wanted:
-        key = tag(thing)
-        item = existing.get(key)
-        if item is None:
-            item = interface.new_panel(shown_name(thing))
-            item.description = key
-            existing[key] = item
-        if item.name != shown_name(thing):
-            item.name = shown_name(thing)
-        keep.add(key)
-    for key, item in list(existing.items()):
-        if key not in keep:
-            interface.remove(item)
-            del existing[key]
-    positions = {}
-    for thing, parent in wanted:
-        item = existing[tag(thing)]
-        position = positions.get(parent, 0)
-        positions[parent] = position + 1
-        if parent_key(item) != (tag(parent) if parent else "") or item.position != position:
-            panel = existing[tag(parent)] if parent else None
-            interface.move_to_parent(item, panel, position)
-    view_written[root.name] = signature(view)
-
-
-def layer_collection_states():
-    """Exclude and visibility of every collection in every view layer, which
-    relinking a collection resets."""
-    states = []
-
-    def walk(layer, layer_collection):
-        states.append((layer, layer_collection.collection, layer_collection.exclude,
-                       layer_collection.hide_viewport, layer_collection.holdout, layer_collection.indirect_only))
-        for child in layer_collection.children:
-            walk(layer, child)
-    for scene in bpy.data.scenes:
-        for layer in scene.view_layers:
-            walk(layer, layer.layer_collection)
-    return states
-
-
-def find_layer_collection(layer_collection, collection):
-    if layer_collection.collection == collection:
-        return layer_collection
-    for child in layer_collection.children:
-        found = find_layer_collection(child, collection)
-        if found:
-            return found
-    return None
-
-
-def restore_layer_collection_states(states):
-    for layer, collection, exclude, hide, holdout, indirect in states:
-        layer_collection = find_layer_collection(layer.layer_collection, collection)
-        if layer_collection is not None:
-            layer_collection.exclude = exclude
-            layer_collection.hide_viewport = hide
-            layer_collection.holdout = holdout
-            layer_collection.indirect_only = indirect
-
-
-def apply_view(root):
-    """Give the scene the folders, order and names the view shows."""
-    interface = view_of(root).interface
-    tree = folders(root)
-    things = {tag(c): c for c in tree}
-    things.update({tag(obj): obj for c in tree for obj in c.objects})
-    old_stack = list(stack(root))
-    order = {}
-    renames = []
-
-    def depth_in_stack(thing):
-        """Where thing starts in the old stack; an empty folder counts as last."""
-        first = thing if isinstance(thing, bpy.types.Object) else next(stack(thing), None)
-        return old_stack.index(first) if first in old_stack else len(old_stack)
-
-    def read(items, owner):
-        """The things of these items, with what was dropped on an object's row
-        put next to it: in front if it came from behind, behind if from the
-        front."""
-        result = []
-        for item in items:
-            thing = things.get(item.description)
-            if thing is None or thing == root:
-                continue
-            renames.append((thing, item.name.removeprefix(FOLDER_MARK.strip()).lstrip()))
-            inner = read(item.interface_items, owner if isinstance(thing, bpy.types.Object) else thing)
-            if isinstance(thing, bpy.types.Object):
-                from_behind = [e for e in inner if depth_in_stack(e) > depth_in_stack(thing)]
-                result += from_behind + [thing] + [e for e in inner if e not in from_behind]
-            else:
-                order[thing] = inner
-                result.append(thing)
-        return result
-    order[root] = read([item for item in interface.items_tree if not parent_key(item)], root)
-
-    # Folders: parent and order.
-    states = None
-    for collection, wanted in order.items():
-        for child in wanted:
-            if isinstance(child, bpy.types.Object) or child in collection.children.values():
-                continue
-            states = states or layer_collection_states()
-            for other in tree:
-                if child in other.children.values():
-                    other.children.unlink(child)
-            collection.children.link(child)
-    if states:
-        restore_layer_collection_states(states)
-    for collection, wanted in order.items():
-        link_children(collection, [e for e in wanted if not isinstance(e, bpy.types.Object)]
-                      + [c for c in collection.children if c not in wanted])
-
-    # Objects: folder and order.
-    for collection, wanted in order.items():
-        for obj in wanted:
-            if isinstance(obj, bpy.types.Object) and obj not in collection.objects.values():
-                saved = base_states([obj])
-                collection.objects.link(obj)
-                for other in tree:
-                    if other != collection and obj in other.objects.values():
-                        other.objects.unlink(obj)
-                restore_base_states(saved)
-    for collection, wanted in order.items():
-        members = set(collection.objects)
-        store_entries(collection, wanted + [e for e in entries(collection) if e not in wanted and e in members])
-
-    for thing, name in renames:
-        if name and thing.name != name:
-            thing.name = name
-
-
-def select_only(obj, layer):
-    for other in layer.objects:
-        if other.select_get(view_layer=layer):
-            other.select_set(False, view_layer=layer)
-    obj.select_set(True, view_layer=layer)
-    layer.objects.active = obj
-
-
-def push_undo(message):
-    windows = bpy.context.window_manager.windows
-    if not windows:
-        return
-    try:
-        with bpy.context.temp_override(window=windows[0]):
-            bpy.ops.ed.undo_push(message=message)
-    except RuntimeError:
-        pass
-
-
-def active_item_tag(view):
-    item = view.interface.active
-    return item.description if item else None
-
-
-def active_folder(root):
-    """The folder the user clicked in the view, if that is the active item."""
-    key = active_item_tag(view_of(root)) or ""
-    return next((c for c in folders(root) if c != root and tag(c) == key), None)
-
-
-def take_click(root, view, layer):
-    """An object's item the user made active in the view selects the object; a
-    folder's item stays active, for the arrows."""
-    key = active_item_tag(view)
-    if root.name in view_active and key != view_active[root.name] and (key or "").startswith("O/") \
-            and key[2:] in layer.objects and bpy.context.mode == 'OBJECT':
-        select_only(layer.objects[key[2:]], layer)
-
-
-def show_active(root, view, layer, kept_tag):
-    """After the view was rewritten (which can move the active item): keep the
-    clicked folder active until the active object changes, or else make the
-    active object's item the active one."""
-    active = layer.objects.active
-    interface = view.interface
-    active_name = active.name if active else None
-    wanted = "O/" + active_name if active else None
-    if (kept_tag or "").startswith("C/") and view_object.get(root.name, active_name) == active_name:
-        wanted = kept_tag
-    for index, item in enumerate(interface.items_tree):
-        if item.description == wanted:
-            if interface.active_index != index:
-                interface.active_index = index
-            break
-    view_active[root.name] = active_item_tag(view)
-    view_object[root.name] = active_name
-
-
-def poll_views():
-    global updating
-    if updating:
-        return POLL_INTERVAL
-    layer = bpy.context.view_layer
-    for root in roots():
-        view = root.fofuxo_layers_2d.view
-        edited = view is not None and root.name in view_written and signature(view) != view_written[root.name]
-        updating = True
-        try:
-            if view is not None and layer is not None:
-                take_click(root, view, layer)
-            kept_tag = active_item_tag(view) if view is not None else None
-            if edited:
-                apply_view(root)
-        finally:
-            updating = False
-        if edited:
-            sync_all()
-        updating = True
-        try:
-            write_view(root)
-            if layer is not None:
-                show_active(root, view_of(root), layer, kept_tag)
-        finally:
-            updating = False
-        if edited:
-            push_undo("Move Layer")
-    return POLL_INTERVAL
+    return next((root for root in roots() if any(obj.name in c.objects for c in folders(root))), None)
 
 
 class FOFUXO_OT_layers_2d_move(bpy.types.Operator):
-    """Move the folder clicked in the tree, or else the active object, one place to the front or to the back"""
+    """Move the active object one place to the front or to the back among its neighbours"""
 
     bl_idname = "object.fofuxo_layers_2d_move"
     bl_label = "Move Layer"
     bl_options = {'REGISTER', 'UNDO', 'INTERNAL'}
 
-    object_name: bpy.props.StringProperty()
     up: bpy.props.BoolProperty()
 
     @classmethod
     def poll(cls, context):
-        return context.mode == 'OBJECT'
+        return context.mode == 'OBJECT' and context.object is not None
+
+    def execute(self, context):
+        root = stack_root(context.object)
+        if root is None:
+            return {'CANCELLED'}
+        move_step(root, context.object, self.up)
+        return {'FINISHED'}
+
+
+class FOFUXO_OT_layers_2d_fix(bpy.types.Operator):
+    """Put the flat geometry of every object in the stack back on its layer, as Apply Location left it off before this was fixed: its middle goes to the object's origin. Geometry deeper than Step is left alone"""
+
+    bl_idname = "object.fofuxo_layers_2d_fix"
+    bl_label = "Fix Layers"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        collection = getattr(context, "collection", None)
+        return context.mode == 'OBJECT' and collection is not None and find_root(collection) is not None
 
     def execute(self, context):
         root = find_root(context.collection)
-        folder = active_folder(root) if root and root.fofuxo_layers_2d.view else None
-        if folder is not None:
-            move_folder_step(root, folder, self.up)
-            return {'FINISHED'}
-        obj = bpy.data.objects.get(self.object_name) if self.object_name else context.object
-        root = stack_root(obj) if obj else None
-        if root is None:
-            return {'CANCELLED'}
-        move_step(root, obj, self.up)
+        step = root.fofuxo_layers_2d.step
+        fixed, deep, done = 0, [], set()
+        for collection in folders(root):
+            for obj in collection.objects:
+                if obj.type not in DRAWN_TYPES or obj.data in done:
+                    continue
+                done.add(obj.data)
+                zs = data_z(obj)
+                if not zs:
+                    continue
+                low, high = min(zs), max(zs)
+                if high - low >= step:
+                    deep.append(obj.name)
+                    continue
+                middle = (low + high) / 2
+                if abs(middle) > 1e-7:
+                    shift_data(obj, Vector((0.0, 0.0, -middle)))
+                    fixed += 1
+        message = f"Fixed {fixed}"
+        if deep:
+            message += f"; left alone, deeper than Step: {', '.join(sorted(deep))}"
+        self.report({'INFO'}, message)
         return {'FINISHED'}
 
 
@@ -792,6 +766,9 @@ class FOFUXO_PT_layers_2d(bpy.types.Panel):
 
     def draw(self, context):
         layout = self.layout
+        if not SUPPORTED:
+            layout.label(text="Needs Blender 5.3 or later", icon='ERROR')
+            return
         collection = context.collection
         root = find_root(collection)
         if root is None:
@@ -804,17 +781,21 @@ class FOFUXO_PT_layers_2d(bpy.types.Panel):
         layout.prop(settings, "step")
         layout.prop(settings, "new_objects")
         layout.use_property_split = False
-        # The view is made by the timer: draw() cannot add data.
-        if settings.view is None:
+        layout.operator(FOFUXO_OT_layers_2d_fix.bl_idname, icon='SNAP_ON')
+        obj = context.object
+        if obj is None or stack_root(obj) != root:
             return
-        row = layout.row()
-        row.template_node_tree_interface(settings.view.interface)
-        column = row.column(align=True)
-        column.operator(FOFUXO_OT_layers_2d_move.bl_idname, text="", icon='TRIA_UP').up = True
-        column.operator(FOFUXO_OT_layers_2d_move.bl_idname, text="", icon='TRIA_DOWN').up = False
+        row = layout.row(align=True)
+        row.label(text=obj.name, icon='OBJECT_DATA')
+        row.operator(FOFUXO_OT_layers_2d_move.bl_idname, text="", icon='TRIA_UP').up = True
+        row.operator(FOFUXO_OT_layers_2d_move.bl_idname, text="", icon='TRIA_DOWN').up = False
+        if any(obj.parent is not None and obj.parent.name in c.objects and obj.name in c.objects
+               for c in folders(root)):
+            layout.prop(obj, "fofuxo_behind_parent")
 
 
-classes = (FOFUXO_PG_layer_object, FOFUXO_PG_layers_2d, FOFUXO_OT_layers_2d_move, FOFUXO_PT_layers_2d)
+classes = (FOFUXO_PG_layer_object, FOFUXO_PG_layers_2d, FOFUXO_OT_layers_2d_move,
+           FOFUXO_OT_layers_2d_fix, FOFUXO_PT_layers_2d)
 
 
 def register():
@@ -823,23 +804,27 @@ def register():
     bpy.types.Collection.fofuxo_layers_2d = bpy.props.PointerProperty(type=FOFUXO_PG_layers_2d)
     # Registered, so the N panel does not list it; copies inherit it.
     bpy.types.Object.fofuxo_layer_uid = bpy.props.IntProperty(default=-1, options={'HIDDEN'})
+    bpy.types.Object.fofuxo_behind_parent = bpy.props.BoolProperty(
+        name="Behind Parent", update=on_change,
+        description="In the 2D Layers stack, go right behind the parent instead of in front of it")
     bpy.app.translations.register(__name__, TRANSLATIONS)
     bpy.app.handlers.depsgraph_update_post.append(on_depsgraph_update)
     for handlers in (bpy.app.handlers.load_post, bpy.app.handlers.undo_post, bpy.app.handlers.redo_post):
         handlers.append(refresh_marks)
     # The file already open when the add-on is enabled or updated.
     bpy.app.timers.register(refresh_marks, first_interval=0.0)
-    bpy.app.timers.register(poll_views, first_interval=POLL_INTERVAL, persistent=True)
+    bpy.app.timers.register(poll, first_interval=POLL_INTERVAL, persistent=True)
 
 
 def unregister():
-    if bpy.app.timers.is_registered(poll_views):
-        bpy.app.timers.unregister(poll_views)
+    if bpy.app.timers.is_registered(poll):
+        bpy.app.timers.unregister(poll)
     for handlers in (bpy.app.handlers.load_post, bpy.app.handlers.undo_post, bpy.app.handlers.redo_post):
         handlers.remove(refresh_marks)
     bpy.app.handlers.depsgraph_update_post.remove(on_depsgraph_update)
     bpy.app.translations.unregister(__name__)
     del bpy.types.Collection.fofuxo_layers_2d
     del bpy.types.Object.fofuxo_layer_uid
+    del bpy.types.Object.fofuxo_behind_parent
     for cls in reversed(classes):
         bpy.utils.unregister_class(cls)

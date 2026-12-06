@@ -16,6 +16,6 @@ Nada em andamento. Perguntar ao usuário entre testar R-009 e R-001 ou fazer R-0
 
 ## Notas para a próxima sessão
 - `C:\c\` guarda só um PNG de teste perdido; o usuário ficou de apagar a pasta.
-- O 2D Layers usa um node group oculto `.2D Layers <collection>` como árvore, e um timer a cada 0,25 s (D-012, F-010). Mudar a interface desse node group não dispara depsgraph.
+- O 2D Layers lê e escreve a ordenação Custom do Outliner (D-012, F-022) e tem parent de verdade; precisa do Blender 5.3. O README ainda descreve a árvore antiga do painel.
 ## Ler primeiro
 CLAUDE.md, este arquivo e os títulos do ROADMAP.md. Não abrir `assets/spherical_bend.blend` nem `graft/`. O `layers_2d.py` é grande: abrir só se a tarefa mexer no 2D Layers.

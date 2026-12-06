@@ -1,8 +1,21 @@
 # Roadmap
 
-<!-- project-docs: só pendências; aprovado é apagado. Ordem = prioridade. Próximo ID: R-019 -->
+<!-- project-docs: só pendências; aprovado é apagado. Ordem = prioridade. Próximo ID: R-020 -->
 
 ## Em teste
+
+### R-019 2D Layers com a ordem do Outliner e parent
+1. Abrir o Logo em 3D.blend: o Outliner mostra a pilha como antes (pastas e objetos misturados, de cima = frente), nenhuma peça muda de altura, e o painel 2D Layers não tem mais a árvore.
+2. Arrastar um objeto para outro lugar no Outliner, inclusive entre duas pastas: a peça muda de camada na hora. Arrastar uma pasta para o meio dos objetos: as peças dela vão junto.
+3. Na cabeça do dragão, selecionar olhos, boca e chifres e, por último, a cabeça, e dar Ctrl+P > Object: nada muda de altura; no Outliner eles aparecem embaixo da cabeça, e os que estavam atrás dela ficam com Behind Parent (no painel, com um deles ativo).
+4. Girar e mover só a cabeça: tudo vai junto, cada peça na própria camada.
+5. Arrastar um filho para cima ou para baixo entre os irmãos no Outliner: a camada muda. Ligar e desligar Behind Parent: ele passa para trás e para a frente da cabeça.
+6. Setas ▲▼ do painel num filho: ele anda entre os irmãos e, na ponta, atravessa a cabeça. Num objeto na ponta de uma pasta: ele sai da pasta, ao lado dela.
+7. Alt+P > Clear and Keep Transformation num olho: ele volta a ficar solto, logo na frente do bloco da cabeça, sem mudar de altura.
+8. Shift+D num olho: a cópia aparece embaixo da cabeça, logo na frente do original. Shift+A de um objeto novo: entra na frente de tudo (New Objects In Front).
+9. Soltar um objeto em cima de outro no Outliner: vira filho dele (não mais "mover para junto").
+10. Ctrl+A > Location numa peça solta, num filho e numa cabeça com filhos: nada muda de altura nem de lugar na pilha, e depois as setas ▲▼ ainda mudam a camada certinho.
+11. Peças que um Apply Location antigo tirou da camada (no Logo, Corpo.001, Asa Estrutura.001 e Asa Cartilagem.001): clicar na collection Scene 2D e em Fix Layers, no painel 2D Layers: cada uma volta para a própria camada, sem sair do lugar em X e Y; Cube e Brilho no Olhar, que têm volume, ficam como estão.
 
 ### R-018 Center Circle
 1. Num cilindro em pé com vários loops tortos (cada um puxado para um lado), pôr o 3D cursor num ponto qualquer, selecionar os loops com Alt+Shift+clique e escolher Center Circle no menu do botão direito: visto de cima, todos os loops ficam centrados no cursor, sem mudar de forma, e cada um mantém a altura que tinha.
@@ -54,7 +67,7 @@
 
 ### R-009 Clip 2D segue o Z do Target
 1. No Logo em 3D.blend, com um plane com Clip 2D e Target no Rosto: o recorte aparece logo na frente do Rosto, mesmo com o plane em outro lugar da pilha do 2D Layers.
-2. Arrastar o Rosto para outro lugar na árvore do 2D Layers: o recorte vai junto.
+2. Arrastar o Rosto para outro lugar no Outliner: o recorte vai junto.
 3. Aumentar Front Distance acima do Step do 2D Layers (2 mm): o recorte passa para a frente da peça seguinte.
 4. Limpar o Target: o plane volta inteiro, na própria altura.
 
