@@ -1,8 +1,17 @@
 # Roadmap
 
-<!-- project-docs: só pendências; aprovado é apagado. Ordem = prioridade. Próximo ID: R-021 -->
+<!-- project-docs: só pendências; aprovado é apagado. Ordem = prioridade. Próximo ID: R-022 -->
 
 ## Em teste
+
+### R-021 Aplicar modificador em malha com shape keys
+Substitui o add-on legado "Apply modifier for object with shape keys".
+1. Numa malha com shape keys, Ctrl+A com o mouse em cima do painel de um modificador (aba Modifiers): aplica esse modificador, mesmo que não seja o ativo, em todas as shape keys. Numa malha sem shape keys, o mesmo Ctrl+A faz o Apply normal do Blender.
+2. Na viewport, Ctrl+A (ou Object > Apply) > Modifiers with Shape Keys: abre a lista dos modificadores, com o ativo já marcado.
+3. Marcar um ou mais e dar OK: os marcados somem da pilha, os outros ficam, e cada shape key mostra a forma certa com o modificador aplicado (testar com Mirror e Subdivision).
+4. As shape keys mantêm nome, valor, Min/Max, Vertex Group, Relative To e mute; drivers e keyframes dos valores continuam funcionando.
+5. Num modificador que junta vértices diferentes em cada shape key (Weld, Decimate): mensagem de erro e nada muda.
+6. Ctrl+Z volta tudo como estava.
 
 ### R-019 2D Layers com a ordem do Outliner e parent
 1. Abrir o Logo em 3D.blend: o Outliner mostra a pilha como antes (pastas e objetos misturados, de cima = frente), nenhuma peça muda de altura, e o painel 2D Layers não tem mais a árvore.
