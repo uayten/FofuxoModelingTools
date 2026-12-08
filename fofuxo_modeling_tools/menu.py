@@ -2,8 +2,9 @@
 
 """Fofuxo entries in Blender's menus: a submenu at the end of the Add Modifier
 menu, Align to World in the edit-mesh context, Face and Edge menus, and Circle
-and Center Circle in the edit-mesh context and Edge menus, and Modifiers with
-Shape Keys in the object Apply menu (Ctrl+A)."""
+and Center Circle in the edit-mesh context and Edge menus, Quick Origin in the
+edit-mesh, edit-curve and edit-curves context menus, and Modifiers with Shape Keys in the object Apply menu
+(Ctrl+A)."""
 
 import bpy
 
@@ -15,6 +16,7 @@ from .circle import FOFUXO_OT_center_circle, FOFUXO_OT_circle
 from .clip_2d import FOFUXO_OT_clip_2d_add
 from .merge_collection import FOFUXO_OT_merge_collection_add
 from .offset_2d import FOFUXO_OT_offset_2d_add
+from .quick_origin import FOFUXO_OT_quick_origin
 from .shadow_2d import FOFUXO_OT_shadow_2d_add
 from .spherical_bend import FOFUXO_OT_spherical_bend_add
 from .weight_fit import FOFUXO_OT_weight_fit_add
@@ -55,6 +57,20 @@ def draw_align_world_and_circle(self, context):
     self.layout.operator(FOFUXO_OT_center_circle.bl_idname, icon='PIVOT_CURSOR')
 
 
+def draw_quick_origin(self, context):
+    self.layout.operator(FOFUXO_OT_quick_origin.bl_idname, icon='OBJECT_ORIGIN')
+
+
+def draw_context_menu(self, context):
+    draw_align_world_and_circle(self, context)
+    draw_quick_origin(self, context)
+
+
+def draw_curve_context_menu(self, context):
+    self.layout.separator()
+    draw_quick_origin(self, context)
+
+
 def draw_apply_shape_keys(self, context):
     layout = self.layout
     layout.separator()
@@ -64,7 +80,9 @@ def draw_apply_shape_keys(self, context):
 # Menu each draw function is added to.
 MENU_ENTRIES = (
     ("OBJECT_MT_modifier_add", draw_modifier_menu),
-    ("VIEW3D_MT_edit_mesh_context_menu", draw_align_world_and_circle),
+    ("VIEW3D_MT_edit_mesh_context_menu", draw_context_menu),
+    ("VIEW3D_MT_edit_curve_context_menu", draw_curve_context_menu),
+    ("VIEW3D_MT_edit_curves_context_menu", draw_curve_context_menu),
     ("VIEW3D_MT_edit_mesh_faces", draw_align_world),
     ("VIEW3D_MT_edit_mesh_edges", draw_align_world_and_circle),
     ("VIEW3D_MT_object_apply", draw_apply_shape_keys),

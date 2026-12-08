@@ -1,6 +1,6 @@
 # Decisões
 
-<!-- project-docs: só o que vale agora. Próximo ID: D-020 · Próximo fato: F-024 -->
+<!-- project-docs: só o que vale agora. Próximo ID: D-020 · Próximo fato: F-026 -->
 
 ## Decisões
 
@@ -152,6 +152,18 @@ Fato: `SpaceOutliner.sort_method` tem Alphabetical, Custom (padrão) e No Sortin
 Fonte: teste no Blender 5.3.0 (Outliner desenhado depois de escrever os índices)
 Verificado: 2026-12-04
 Afeta: D-012
+
+### F-024 Operador sem flag UNDO que troca de modo estraga o Ctrl+Z
+Fato: um operador Python sem `'UNDO'` em `bl_options` não sobe `op_undo_depth`, então cada operador que ele chama (`mode_set`, `origin_set`) grava o seu próprio passo de undo: uns em Object Mode, outros em Edit Mode. O legado Quick Origin fazia isso, e o primeiro Ctrl+Z devolvia a malha em Edit Mode com a origem ainda na posição nova, e o objeto pulava; acontece sem modificador nenhum. Com `'UNDO'` no operador de fora, a mesma sequência vira um passo só e o Ctrl+Z volta tudo.
+Fonte: teste com interface e eventos simulados (`--enable-event-simulate`) no Blender 5.3.1
+Verificado: 2026-12-08
+Afeta: quick_origin.py
+
+### F-025 Set Origin arrasta os filhos de uma curva
+Fato: `object.origin_set` numa curva (Bézier/NURBS) recalcula o parent inverse dos filhos com a matriz antiga do pai, e os filhos andam junto com a origem. Em malha e em Curves os filhos ficam no lugar. O Quick Origin compara a matriz de cada filho antes e depois e corrige o parent inverse dos que andaram.
+Fonte: teste no Blender 5.3.1
+Verificado: 2026-12-08
+Afeta: quick_origin.py
 
 ### F-023 Outliner sobrescreve a ordem de objeto usado como alvo de modificador
 Fato: na ordenação Custom do Blender 5.3.0, cada redesenho renumera também as listas embaixo das linhas de modificador. O alvo de um modificador (por exemplo o Mirror Object) aparece ali sozinho e ganha `sort_index` 0. Se o dono do modificador está em outra collection, `outliner_sort_custom` não acha o par (collection, objeto) e cai no `object_to_any_cob_map`, gravando o 0 na collection de verdade do alvo; na mesma collection, grava direto. O alvo fica preso em 0, empatado com o primeiro, e todo arrastar que o tira de lá é desfeito. No Logo em 3D.blend: o Mirror da Asa Estrutura e da Asa Cartilagem (Asas) aponta para o Corpo (Cabeça), e o Rosto é o Mirror Object de várias peças da Cabeça. Acontece sem o add-on; filtrar o conteúdo dos objetos no Outliner não resolve (o filtro vem depois da ordenação). Usar como Mirror Object um Empty, e não uma peça da pilha, resolve. Bug reportado pelo usuário ao Blender.

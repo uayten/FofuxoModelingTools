@@ -5,7 +5,7 @@ Quando o usuário pedir para retomar ("retoma", "vamos continuar o projeto", "va
 
 ## Ambiente
 
-- Blender 5.3.0 (Steam): `C:/Program Files (x86)/Steam/steamapps/common/Blender/blender`.
+- Blender 5.3.1 (Steam): `C:/Program Files (x86)/Steam/steamapps/common/Blender/blender`.
 - Gerar o zip: `blender -b --factory-startup --command extension build --source-dir fofuxo_modeling_tools --output-dir .` e mandar o zip ao usuário.
 - `graft/` é cache de uma ferramenta: ignorar.
 
