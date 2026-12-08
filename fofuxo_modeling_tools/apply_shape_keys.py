@@ -2,8 +2,9 @@
 
 """Apply Modifiers with Shape Keys: Blender refuses to apply a modifier to a
 mesh with shape keys; this applies it to the basis and to every key. It runs
-from the object Apply menu (Ctrl+A in the 3D view), with a list of modifiers
-to choose, and from Ctrl+A over a modifier panel, on the one under the mouse.
+from Ctrl+A over a modifier panel, on the one under the mouse. The operator
+with a list of modifiers to choose has no menu entry: only the operator search
+and scripts reach it.
 
 Each key is evaluated on a temporary copy of the object, whose mesh has no
 shape keys and takes that key's coordinates as its own, with only the chosen
