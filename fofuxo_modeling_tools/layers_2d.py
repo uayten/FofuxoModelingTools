@@ -35,7 +35,9 @@ objects apart:
   Outliner (Ctrl+P, Alt+P and Move to Collection leave its index at -1) keeps
   its place in the stack: it goes where its old place falls among its new
   neighbours. A new child that was behind its parent gets Behind Parent.
-- The rest follow the Outliner, whose drag sets the order.
+- The rest follow the Outliner, whose drag sets the order. A child dragged
+  above a sibling in front of the parent goes in front of it, one dragged
+  below a sibling behind the parent goes behind it (Behind Parent follows).
 """
 
 import re
@@ -414,6 +416,48 @@ def settle(layout, before, settings, by_uid):
             seq.extend(objects)
 
 
+def unmoved(old, new):
+    """The items of new that kept their order from old: the longest common
+    subsequence of the two lists."""
+    lengths = [[0] * (len(new) + 1) for _ in range(len(old) + 1)]
+    for i in range(len(old) - 1, -1, -1):
+        for j in range(len(new) - 1, -1, -1):
+            lengths[i][j] = (lengths[i + 1][j + 1] + 1 if old[i] == new[j]
+                             else max(lengths[i + 1][j], lengths[i][j + 1]))
+    result, i, j = set(), 0, 0
+    while i < len(old) and j < len(new):
+        if old[i] == new[j]:
+            result.add(new[j])
+            i, j = i + 1, j + 1
+        elif lengths[i + 1][j] >= lengths[i][j + 1]:
+            i += 1
+        else:
+            j += 1
+    return result
+
+
+def follow_drags(layout, before):
+    """A child dragged in the Outliner past the other side of its siblings
+    changes side: above a child in front of the parent it goes in front,
+    below one behind the parent it goes behind. Without this, sorting the
+    sides again would undo the drag."""
+    for (collection, parent), kids in layout.kids.items():
+        stayed = [k for k in kids if k in before and before[k][1:] == (collection, parent)]
+        old = sorted(stayed, key=lambda k: before[k][0])
+        still = unmoved(old, stayed)
+        for index, kid in enumerate(stayed):
+            if kid in still:
+                continue
+            if any(not k.fofuxo_behind_parent for k in stayed[index + 1:] if k in still):
+                behind = False
+            elif any(k.fofuxo_behind_parent for k in stayed[:index] if k in still):
+                behind = True
+            else:
+                continue
+            if kid.fofuxo_behind_parent != behind:
+                kid.fofuxo_behind_parent = behind
+
+
 def child_delta(obj, height, planned):
     """The Delta Location Z that puts a child at height in the world, or None
     when its parent's transform does not allow it."""
@@ -497,6 +541,7 @@ def sync(root):
     before = previous(root)
     by_uid = {obj.session_uid: obj for collection in layout.folders for obj in collection.objects}
     settle(layout, before, settings, by_uid)
+    follow_drags(layout, before)
     layout.partition_kids()
     layout.write()
     stack = layout.flatten()
@@ -685,6 +730,13 @@ def restore_base_states(saved):
             layer.objects.active = active
 
 
+def active_object(context):
+    """The active object. The Properties editor's Collection tab gives no
+    context.object: its context path ends at the collection."""
+    view_layer = getattr(context, "view_layer", None)
+    return view_layer.objects.active if view_layer is not None else None
+
+
 def stack_root(obj):
     return next((root for root in roots() if any(obj.name in c.objects for c in folders(root))), None)
 
@@ -700,13 +752,14 @@ class FOFUXO_OT_layers_2d_move(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        return context.mode == 'OBJECT' and context.object is not None
+        return context.mode == 'OBJECT' and active_object(context) is not None
 
     def execute(self, context):
-        root = stack_root(context.object)
+        obj = active_object(context)
+        root = stack_root(obj)
         if root is None:
             return {'CANCELLED'}
-        move_step(root, context.object, self.up)
+        move_step(root, obj, self.up)
         return {'FINISHED'}
 
 
@@ -782,7 +835,7 @@ class FOFUXO_PT_layers_2d(bpy.types.Panel):
         layout.prop(settings, "new_objects")
         layout.use_property_split = False
         layout.operator(FOFUXO_OT_layers_2d_fix.bl_idname, icon='SNAP_ON')
-        obj = context.object
+        obj = active_object(context)
         if obj is None or stack_root(obj) != root:
             return
         row = layout.row(align=True)

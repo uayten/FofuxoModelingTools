@@ -25,6 +25,7 @@ Substitui o add-on legado "Apply modifier for object with shape keys".
 9. Soltar um objeto em cima de outro no Outliner: vira filho dele (não mais "mover para junto").
 10. Ctrl+A > Location numa peça solta, num filho e numa cabeça com filhos: nada muda de altura nem de lugar na pilha, e depois as setas ▲▼ ainda mudam a camada certinho.
 11. Peças que um Apply Location antigo tirou da camada (no Logo, Corpo.001, Asa Estrutura.001 e Asa Cartilagem.001): clicar na collection Scene 2D e em Fix Layers, no painel 2D Layers: cada uma volta para a própria camada, sem sair do lugar em X e Y; Cube e Brilho no Olhar, que têm volume, ficam como estão.
+12. Na aba Collection, com um filho ativo (no Logo, o aInterno da Boca, embaixo do Rosto): o painel 2D Layers mostra a linha dele com ▲▼ e Behind Parent. Arrastar no Outliner esse filho, que está com Behind Parent, para o topo dos irmãos: ele fica lá, na frente de todos, e o Behind Parent desliga sozinho. Arrastar um filho da frente (Língua) para baixo dos que estão com Behind Parent: ele passa para trás do Rosto e o Behind Parent liga.
 
 ### R-018 Center Circle
 1. Num cilindro em pé com vários loops tortos (cada um puxado para um lado), pôr o 3D cursor num ponto qualquer, selecionar os loops com Alt+Shift+clique e escolher Center Circle no menu do botão direito: visto de cima, todos os loops ficam centrados no cursor, sem mudar de forma, e cada um mantém a altura que tinha.
