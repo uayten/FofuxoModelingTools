@@ -164,7 +164,7 @@ def upgrade_group(group):
     modifiers using it were set to."""
     if group[GROUP_KEY] == GROUP_VERSION:
         return
-    settings = save_modifier_inputs(group)
+    settings = save_modifier_inputs(group, RENAMED_INPUTS)
     build_group(group)
     restore_modifier_inputs(group, settings)
 
@@ -186,14 +186,18 @@ def modifier_inputs(group):
                 yield modifier, names
 
 
-def save_modifier_inputs(group):
+def save_modifier_inputs(group, renamed=None):
     """Input values by name, so a rebuild (which renews the socket
-    identifiers) keeps what the user set, attribute choices included."""
+    identifiers) keeps what the user set, attribute choices included.
+    renamed maps an old input name of this group to its new one: each tool
+    passes its own, or a name another tool renamed (Arabesque's Width Group)
+    loses its value here."""
+    renamed = renamed or {}
     saved = []
     for modifier, names in modifier_inputs(group):
         values = {}
         for name, identifier in names.items():
-            name = RENAMED_INPUTS.get(name, name)
+            name = renamed.get(name, name)
             if hasattr(modifier, "properties"):  # Blender 5.0+
                 socket = getattr(modifier.properties.inputs, identifier, None)
                 if socket is not None and hasattr(socket, "value"):

@@ -22,5 +22,5 @@ Quando o usuário pedir para retomar ("retoma", "vamos continuar o projeto", "va
 
 ## Código
 
-- Mudou um node group gerado em código: subir `GROUP_VERSION` e, se renomeou input, pôr em `RENAMED_INPUTS` (D-005).
+- Mudou um node group gerado em código: subir `GROUP_VERSION` e, se renomeou input, pôr no `RENAMED_INPUTS` do próprio módulo, passado ao `save_modifier_inputs` (D-005).
 - Inputs de modificador no Blender 5.2: `modifier.properties.inputs` (F-001).

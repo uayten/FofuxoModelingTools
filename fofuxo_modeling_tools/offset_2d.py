@@ -16,6 +16,9 @@ here.
 Width Group names a vertex group whose weight scales Offset at each border
 vertex: weight 1 is the full Offset, weight 0 (or outside the group) no outline
 at that vertex. Empty or a name that does not exist: the full Offset everywhere.
+A text input has no vertex group search in the modifier, so the input is
+hidden there and drawn by a subpanel of the add-on, with the search, below
+Manage (which the modifier draws inside its own panel).
 
 The outline sits Behind Distance below the shape (local -Z), so it reads as a
 border when seen from above. Offset and Behind Distance are in world units:
@@ -24,6 +27,11 @@ they are divided by the object's scale.
 A shadow made by a Shadow 2D before this modifier gets no outline and stays
 where it is: the outline goes Behind Distance behind the shadow instead, so
 from the front it reads shape, shadow, outline.
+
+A crease on the shape's border does nothing to the shape, whose border a
+Subdivision Surface rounds anyway, but inside the outline those edges are
+welded to the strip: there they lose the crease, or the outline would keep
+the unsubdivided border as sharp corners.
 """
 
 import bpy
@@ -35,16 +43,20 @@ GROUP_NAME = "Offset 2D"
 # Custom property that marks the node group as created by this tool. Its
 # value is the version of the node setup (see arabesque.py).
 GROUP_KEY = "fofuxo_offset_2d"
+# Version 10: Width Group is hidden in the modifier, which draws it from Python
+# with a vertex group search. (Version 9: the shape's border edges and vertices
+# lose their crease inside the outline, where they are no longer a border.
 # Version 8: the shadow of a Shadow 2D before this modifier gets no outline,
-# and the outline goes behind it. (Version 7, never released, moved the shadow
+# and the outline goes behind it. Version 7, never released, moved the shadow
 # behind the outline.)
-GROUP_VERSION = 8
+GROUP_VERSION = 10
 # Attributes that only live inside the node group.
 OUTWARD_ATTRIBUTE = "fofuxo_outward"
 MEAN_ATTRIBUTE = "fofuxo_outward_mean"
 OFFSET_ATTRIBUTE = "fofuxo_offset"
 FACING_ATTRIBUTE = "fofuxo_facing"
 WEIGHT_ATTRIBUTE = "fofuxo_width_weight"
+STRIP_ATTRIBUTE = "fofuxo_strip"
 # Face attribute that stays on the result, for Clip 2D to tell what is not the
 # object's shape: the outline of this tool and the shadow of Shadow 2D.
 PART_ATTRIBUTE = "fofuxo_part"
@@ -120,6 +132,8 @@ def build_interface(interface):
         if subtype:
             socket.subtype = subtype
         socket.description = description
+    # Drawn by FOFUXO_PT_offset_2d_width_group instead, with a search.
+    interface.items_tree["Width Group"].hide_in_modifier = True
     interface.new_socket("Geometry", in_out='OUTPUT', socket_type='NodeSocketGeometry')
 
 
@@ -242,6 +256,32 @@ def miter_strip(b, location, border, outward_field, offset):
     return extrude(b, (x + 500, y), joined, scale(b, (x + 350, y - 300), mean, miter_scale))
 
 
+def uncrease_seam(b, location, outline):
+    """No crease where the strip meets the shape, or inside the strip: the
+    shape's border creases, carried there by the weld and the extrusion,
+    would pin the outline's Subdivision Surface to the old border. The
+    strip's own border keeps them. The strip mark, 1 on its faces and 0 on
+    the shape's, averages to between 0 and 1 on the vertices where the two
+    meet, and above 0 on the edges inside the strip or along the seam."""
+    x, y = location
+    edge_strip = b.node('GeometryNodeInputNamedAttribute', (x, y - 150), data_type='FLOAT')
+    b.connect(edge_strip, {"Name": STRIP_ATTRIBUTE})
+    face_count = b.node('GeometryNodeInputMeshEdgeNeighbors', (x, y - 300)).outputs["Face Count"]
+    inner_edge = b.boolean('AND', (x + 200, y - 200),
+                           b.compare('FLOAT', 'GREATER_THAN', (x + 100, y - 150), edge_strip.outputs["Attribute"], 0.0),
+                           b.compare('INT', 'GREATER_THAN', (x + 100, y - 300), face_count, 1))
+    edges = b.node('GeometryNodeStoreNamedAttribute', (x + 300, y), data_type='FLOAT', domain='EDGE')
+    b.connect(edges, {"Geometry": outline, "Name": "crease_edge", "Value": 0.0, "Selection": inner_edge})
+    point_strip = edge_strip.outputs["Attribute"]
+    seam_vertex = b.boolean('AND', (x + 400, y - 200),
+                            b.compare('FLOAT', 'GREATER_THAN', (x + 300, y - 150), point_strip, 0.0),
+                            b.compare('FLOAT', 'LESS_THAN', (x + 300, y - 300), point_strip, 1.0))
+    points = b.node('GeometryNodeStoreNamedAttribute', (x + 500, y), data_type='FLOAT', domain='POINT')
+    b.connect(points, {"Geometry": edges.outputs["Geometry"], "Name": "crease_vert", "Value": 0.0,
+                       "Selection": seam_vertex})
+    return points.outputs["Geometry"]
+
+
 def build_group(group):
     group.nodes.clear()
     group.interface.clear()
@@ -292,15 +332,17 @@ def build_group(group):
                        b.attribute((750, -500), FACING_ATTRIBUTE, 'FLOAT'))
     flipped = b.node('GeometryNodeFlipFaces', (850, -150))
     b.connect(flipped, {"Mesh": miter, "Selection": b.compare('FLOAT', 'LESS_THAN', (950, -350), agreement, 0.0)})
+    strip = b.store((950, -150), flipped.outputs["Mesh"], STRIP_ATTRIBUTE, 1.0, 'FLOAT', domain='FACE')
     sharp_outline = b.node('GeometryNodeJoinGeometry', (1000, -150))
     b.link(shape, sharp_outline.inputs["Geometry"])
-    b.link(flipped.outputs["Mesh"], sharp_outline.inputs["Geometry"])
+    b.link(strip, sharp_outline.inputs["Geometry"])
     welded = b.node('GeometryNodeMergeByDistance', (1100, -150))
     b.connect(welded, {"Geometry": sharp_outline.outputs["Geometry"], "Distance": 0.00001})
+    smooth = uncrease_seam(b, (1100, 150), welded.outputs["Geometry"])
 
     # The outline is the shape plus the strip, moved behind it.
     material = b.node('GeometryNodeSetMaterial', (1300, 0))
-    b.connect(material, {"Geometry": welded.outputs["Geometry"], "Material": gi["Material"]})
+    b.connect(material, {"Geometry": smooth, "Material": gi["Material"]})
     # Behind a Shadow 2D's shadow too, when there is one before this modifier.
     shadow_faces = b.node('GeometryNodeAttributeDomainSize', (900, -550), component='MESH')
     b.connect(shadow_faces, {"Geometry": shadow})
@@ -328,7 +370,8 @@ def build_group(group):
     b.link(keep.outputs["Output"], result.inputs["Geometry"])
     b.link(shadow, result.inputs["Geometry"])
     cleaned = result.outputs["Geometry"]
-    for row, name in enumerate((OUTWARD_ATTRIBUTE, MEAN_ATTRIBUTE, OFFSET_ATTRIBUTE, FACING_ATTRIBUTE, WEIGHT_ATTRIBUTE)):
+    for row, name in enumerate((OUTWARD_ATTRIBUTE, MEAN_ATTRIBUTE, OFFSET_ATTRIBUTE, FACING_ATTRIBUTE, WEIGHT_ATTRIBUTE,
+                                STRIP_ATTRIBUTE)):
         remove = b.node('GeometryNodeRemoveAttribute', (1700, -200 - 150 * row))
         cleaned = b.connect(remove, {"Geometry": cleaned, "Name": name}).outputs["Geometry"]
     b.link(cleaned, group_output.inputs["Geometry"])
@@ -356,7 +399,43 @@ class FOFUXO_OT_offset_2d_add(bpy.types.Operator):
         return {'FINISHED'}
 
 
-classes = (FOFUXO_OT_offset_2d_add,)
+class FOFUXO_PT_offset_2d_width_group(bpy.types.Panel):
+    """Width Group of an Offset 2D modifier, with a vertex group search: a
+    text input in the modifier itself only takes typing. A subpanel of every
+    Geometry Nodes modifier, without a header; it draws nothing in the ones
+    that are not Offset 2D (the poll does not get the modifier)."""
+
+    bl_space_type = 'PROPERTIES'
+    bl_region_type = 'WINDOW'
+    bl_label = "Width Group"
+    bl_parent_id = 'MOD_PT_GeometryNodes'
+    bl_options = {'HIDE_HEADER'}
+
+    def draw(self, context):
+        modifier = getattr(self, "custom_data", None)
+        if not isinstance(modifier, bpy.types.NodesModifier):
+            return
+        group = modifier.node_group
+        if group is None or not group.get(GROUP_KEY):
+            return
+        item = group.interface.items_tree.get("Width Group")
+        socket = getattr(modifier.properties.inputs, item.identifier, None) if item else None
+        if socket is None:
+            return
+        layout = self.layout
+        layout.use_property_split = True
+        row = layout.row()
+        obj = modifier.id_data
+        if obj.type == 'MESH':
+            row.prop_search(socket, "value", obj, "vertex_groups", text="Width Group")
+        else:
+            row.prop(socket, "value", text="Width Group")
+        # The column of the keyframe dots, which a text input leaves out, to
+        # line up with the inputs above.
+        row.label(text="", icon='BLANK1')
+
+
+classes = (FOFUXO_OT_offset_2d_add, FOFUXO_PT_offset_2d_width_group)
 
 
 def register():
