@@ -24,6 +24,7 @@ from contextlib import contextmanager
 
 import bpy
 import numpy as np
+from bpy.app.translations import pgettext_iface as iface_
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
@@ -32,6 +33,10 @@ BASE_KEY = "Basis"
 FIT_KEY = "Weight Fit"
 # Fraction of the way to the skin moved in each step of Shrink to Source.
 SHRINK_STEP = 0.3
+# Distance Shrink to Source keeps from the skin: this fraction of the cloth's
+# size, so a small spike does not float, up to what suits a garment.
+OFFSET_FRACTION = 0.002
+MAX_OFFSET = 0.002
 # Times the pulls are evened out among neighbours in each step.
 RELAX_PASSES = 5
 # Smoothed weights below this are dropped, so a bone does not spread a trace
@@ -49,6 +54,8 @@ TRANSLATIONS = {
         ("Relax", "Relaxar"),
         ("Offset", "Afastamento"),
         ("Strength", "Intensidade"),
+        ("Armature is off in the viewport: %s", "Armature desligado na tela: %s"),
+        ("The fit follows the pose, not what is shown", "O encaixe segue a pose, não o que aparece"),
     )},
 }
 
@@ -167,6 +174,13 @@ def posed_mesh(context, obj):
                                                depsgraph=depsgraph)
 
 
+def unposed(obj):
+    """Whether an Armature in a pose is turned off in the viewport, so the
+    object shows away from where posed() has it."""
+    return any(modifier.type == 'ARMATURE' and not modifier.show_viewport and modifier.object is not None
+               and modifier.object.data.pose_position == 'POSE' for modifier in obj.modifiers)
+
+
 def mesh_coords(mesh):
     coords = np.empty(len(mesh.vertices) * 3)
     mesh.vertices.foreach_get("co", coords)
@@ -226,6 +240,12 @@ def shrink(coords, mesh, bvh, iterations, relax, offset):
         coords = coords + SHRINK_STEP * pull
     # Close enough now for the nearest skin to be the right one.
     return nearest_skin(bvh, coords, offset)
+
+
+def default_offset(obj, base):
+    """From the base shape, so running it again keeps the same distance."""
+    size = np.linalg.norm(np.ptp(to_world(obj, key_coords(base)), axis=0))
+    return min(OFFSET_FRACTION * float(size), MAX_OFFSET)
 
 
 class FOFUXO_OT_weight_fit_add(bpy.types.Operator):
@@ -305,8 +325,8 @@ class FOFUXO_OT_weight_fit_shrink(bpy.types.Operator):
         name="Relax", default=0.5, min=0.0, max=1.0, subtype='FACTOR',
         description="How much the pull toward the skin is evened out among neighbours, so the cloth does not cling to the wrong limb")
     offset: bpy.props.FloatProperty(
-        name="Offset", subtype='DISTANCE', default=0.002, min=0.0,
-        description="Distance kept from the skin")
+        name="Offset", subtype='DISTANCE', default=MAX_OFFSET, min=0.0, precision=5, options={'SKIP_SAVE'},
+        description="Distance kept from the skin; starts from the size of the object")
 
     @classmethod
     def poll(cls, context):
@@ -328,6 +348,8 @@ class FOFUXO_OT_weight_fit_shrink(bpy.types.Operator):
         # From the fit shape, so what was sculpted in it is kept; a new one
         # starts as a copy of the base.
         fit = ensure_fit_key(obj)
+        if not self.properties.is_property_set("offset"):
+            self.offset = default_offset(obj, ensure_base_key(obj))
         start = posed_key_coords(context, obj, fit)
         pulled = shrink(to_world(obj, start), obj.data, bvh, self.iterations, self.relax, self.offset)
         pose_key_to(context, obj, fit, to_local(obj, pulled))
@@ -494,7 +516,14 @@ class FOFUXO_PT_weight_fit(bpy.types.Panel):
         obj = context.object
         settings = obj.fofuxo_weight_fit
         keys = obj.data.shape_keys
+        source = weight_fit_modifier(obj).object
         layout.prop(weight_fit_modifier(obj), "object")
+        if source is not None and unposed(obj) != unposed(source):
+            column = layout.box().column(align=True)
+            column.alert = True
+            hidden = obj if unposed(obj) else source
+            column.label(text=iface_("Armature is off in the viewport: %s") % hidden.name, icon='ERROR', translate=False)
+            column.label(text="The fit follows the pose, not what is shown", icon='BLANK1')
         for role, prop in (('BASE', "base_key"), ('FIT', "fit_key")):
             row = layout.row(align=True)
             if keys:
