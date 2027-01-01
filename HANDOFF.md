@@ -3,13 +3,13 @@
 Atualizado: 2026-12-25
 
 ## Estado
-Tudo commitado no `main`. O usuário testou e aprovou em 2026-12-25 tudo o que estava em teste, inclusive o R-023 (Mirror X/Y/Z e Snap to Symmetry em curvas Bézier e lattice, `edit_mirror.py`, D-015). Nada em teste nem em andamento.
+Tudo commitado no `main`. O usuário testou e aprovou em 2026-12-25 tudo o que estava em teste, inclusive o R-023 (Mirror X/Y/Z e Snap to Symmetry em curvas Bézier e lattice, `edit_mirror.py`, D-015). Nada em teste nem em andamento. Release v0.1.0 publicada no GitHub em 2026-12-25, com o zip; baixado de lá, instala e roda no Blender 5.3.1.
 
 ## Próximo passo
 R-002 (README.md igual ao README.pt-BR.md), o único item do ROADMAP; antes, pôr o README.pt-BR.md em dia (ver as notas).
 
 ## Perguntas em aberto
-- Criar a release v0.1.0 no GitHub com o zip? O README manda baixar pela página de Releases, que está vazia.
+Nenhuma.
 
 ## Notas para a próxima sessão
 - `C:\c\` guarda só um PNG de teste perdido; o usuário ficou de apagar a pasta.
